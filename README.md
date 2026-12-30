@@ -1,15 +1,24 @@
+<p align="center">
+  <img src="assets/icon.png" width="128" alt="Ikona Tele2Drive">
+</p>
 
-![Ikona Tele2Drive](assets/icon.png)
+<h1 align="center"><b>Tele2Drive-PL</b></h1>
 
-# Tele2Drive
+<H2 <p align="center">
+   <b>Polskie wydanie Tele2Drive – spolszczenie do wersji autorstwa "dimzfrantic".</b></H2>
+</p>
 
-**Polskie wydanie Tele2Drive – spolszczenie wersji autorstwa dimzfrantic.**
+<p align="center">
+  Zamień Telegram w dysk o nieograniczonej pojemności w systemie Windows.
+  Litera dysku w Eksploratorze plików (np. <code>T:</code>), a wszystkie dane
+  przechowywane w prywatnym kanale Twojego konta Telegram.
+</p>
 
-Zamień Telegram w dysk o nieograniczonej pojemności w systemie Windows. Litera dysku w Eksploratorze plików (np. `T:`), a wszystkie dane przechowywane w prywatnym kanale Twojego konta Telegram.
-
-![Wersja 0.11.1 beta](https://img.shields.io/badge/version-0.11.1%20beta-2AABEE?style=for-the-badge)
-![Windows 10 i 11](https://img.shields.io/badge/Windows-10%20%7C%2011-2B2B2B?style=for-the-badge&logo=windows)
-![Polski interfejs](https://img.shields.io/badge/UI-Polski-3DFF9A?style=for-the-badge)
+<p align="center">
+  <img src="https://img.shields.io/badge/version-0.11.1%20beta-2AABEE?style=for-the-badge" alt="Wersja 0.11.1 beta">
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-2B2B2B?style=for-the-badge&logo=windows" alt="Windows 10 i 11">
+  <img src="https://img.shields.io/badge/UI-Polski-3DFF9A?style=for-the-badge" alt="Polski interfejs">
+</p></br>
 
 > **WAŻNE:** To nieoficjalne polskie wydanie – spolszczenie programu Tele2Drive w wersji rozwijanej przez **dimzfrantic**: [GitHub](https://github.com/dimzfrantic/tele2drive). Tele2Drive bazuje na wcześniejszym projekcie Xerife TeleDisco, którego autorem jest **Xerife Tech**. Polskie tłumaczenie nie jest oficjalnym wydaniem żadnego z tych autorów. Projekt nie jest powiązany z Xerife Tech ani z Telegramem.
 
@@ -146,10 +155,10 @@ Aby z niego korzystać, należy zarejestrować aplikację na stronie
 [my.telegram.org](https://my.telegram.org) (sekcja *API development
 tools*). Otrzymasz tam dwie wartości:
 
-  Wartość      Opis
-  ------------ ---------------------------------------------
-  `api_id`     numer identyfikujący aplikację w Telegramie
-  `api_hash`   tajny kod powiązany z `api_id`
+Wartość   | Opis
+----------|---------------------------------------------
+`api_id`  | Numer identyfikujący Twoją aplikację Telegram
+`api_hash`| Tajny kod powiązany z `api_id`
 
 Klucz można przekazać na dwa sposoby:
 
@@ -262,29 +271,13 @@ npm install
 
 Skrypty pomocnicze:
 
-  -------------------------------------------------------------------------------
-  Polecenie                                   Działanie
-  ------------------------------------------- -----------------------------------
-  `node build/verify-asar.js [--public]`      sprawdza spakowany program:
-                                              angielski interfejs, kategorie oraz
-                                              obecność klucza (wersja osobista)
-                                              lub jego brak (publiczna)
-
-  `node build/check-wiring.js`                sprawdza, czy każdy identyfikator
-                                              elementu używany przez renderer
-                                              istnieje w HTML
-
-  `node build/verify-login-flow.js`           testuje ekran logowania w
-                                              Electronie
-
-  `npm run clean`                             usuwa pozostałości po
-                                              electron-builder/NSIS z `%TEMP%`
-                                              (`-- --all` usuwa również
-                                              `dist\win-unpacked`)
-
-  `python3 build/gerar-icone-tele2drive.py`   ponownie generuje `assets/icon.png`
-                                              i `assets/icon.ico`
-  -------------------------------------------------------------------------------
+| Polecenie | Działanie |
+|---|---|
+| `node build/verify-asar.js [--public]` | Sprawdza spakowany program: angielski interfejs, kategorie oraz obecność klucza (wersja osobista) lub jego brak (publiczna). |
+| `node build/check-wiring.js` | Sprawdza, czy każdy identyfikator elementu używany przez renderer istnieje w HTML. |
+| `node build/verify-login-flow.js` | Testuje ekran logowania w Electronie. |
+| `npm run clean` | Usuwa pozostałości po electron-builder/NSIS z `%TEMP%` (`-- --all` usuwa również `dist\win-unpacked`). |
+| `python3 build/gerar-icone-tele2drive.py` | Ponownie generuje `assets/icon.png` i `assets/icon.ico`. |
 
 Informacje o kompilacji, różnicach względem projektu źródłowego i
 znanych ograniczeniach znajdują się w pliku
@@ -292,50 +285,21 @@ znanych ograniczeniach znajdują się w pliku
 
 ## Struktura projektu
 
-  -----------------------------------------------------------------------
-  Folder / plik                       Opis
-  ----------------------------------- -----------------------------------
-  `main.js`, `preload.js`             główny proces Electron, obszar
-                                      powiadomień i bezpieczny most
-                                      komunikacyjny z interfejsem
-
-  `renderer/`                         interfejs programu (HTML, CSS, JS)
-
-  `src/engine.js`                     łączy wszystkie elementy:
-                                      logowanie, indeks, serwer,
-                                      montowanie i synchronizację
-
-  `src/telegram.js`                   połączenie z Telegramem (GramJS),
-                                      wysyłanie/pobieranie części plików
-                                      i pamięć podręczna podglądu
-
-  `src/webdav.js`                     lokalny serwer WebDAV używany przez
-                                      dysk
-
-  `src/index-store.js`                indeks folderów i plików
-
-  `src/mount.js`                      montowanie przez rclone + WinFsp
-                                      (lub `net use`)
-
-  `src/sync.js`, `src/pastas.js`      synchronizacja rozmów i mechanizm
-                                      folderów = prywatnych kanałów
-
-  `src/previas.js`,                   pamięć podręczna wczytywania oraz
-  `src/miniaturas.js`                 wstępne ładowanie ikon i miniatur
-
-  `src/cifra.js`                      opcjonalne szyfrowanie plików
-                                      (magazyn kluczy chroniony hasłem,
-                                      AES-256)
-
-  `src/chave-api.js`                  odczyt i zapis wbudowanego klucza
-                                      aplikacji Telegram
-
-  `test/`                             testy automatyczne (`npm test`)
-
-  `build/`                            generator ikon, skrypt instalatora
-                                      (WinFsp), zapis klucza i narzędzia
-                                      weryfikacyjne
-  -----------------------------------------------------------------------
+| Folder / plik | Opis |
+|---|---|
+| `main.js`, `preload.js` | Główny proces Electron, obszar powiadomień i bezpieczny most komunikacyjny z interfejsem. |
+| `renderer/` | Interfejs programu (HTML, CSS, JS). |
+| `src/engine.js` | Łączy wszystkie elementy: logowanie, indeks, serwer, montowanie i synchronizację. |
+| `src/telegram.js` | Połączenie z Telegramem (GramJS), wysyłanie i pobieranie części plików oraz pamięć podręczna podglądu. |
+| `src/webdav.js` | Lokalny serwer WebDAV używany przez dysk. |
+| `src/index-store.js` | Indeks folderów i plików. |
+| `src/mount.js` | Montowanie przez rclone + WinFsp (lub `net use`). |
+| `src/sync.js`, `src/pastas.js` | Synchronizacja rozmów i mechanizm folderów = prywatnych kanałów. |
+| `src/previas.js`, `src/miniaturas.js` | Pamięć podręczna wczytywania oraz wstępne ładowanie ikon i miniatur. |
+| `src/cifra.js` | Opcjonalne szyfrowanie plików (magazyn kluczy chroniony hasłem, AES-256). |
+| `src/chave-api.js` | Odczyt i zapis wbudowanego klucza aplikacji Telegram. |
+| `test/` | Testy automatyczne (`npm test`). |
+| `build/` | Generator ikon, skrypt instalatora (WinFsp), zapis klucza i narzędzia weryfikacyjne. |
 
 Ważna zasada dotycząca kodu: w głównym procesie nie wolno używać
 `fs.*Sync` na literach dysków. Proces ten sam udostępnia pliki dysku, a
