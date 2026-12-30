@@ -1,52 +1,20 @@
-```{=html}
-<p align="center">
-```
-`<img src="assets/icon.png" width="128" alt="Ikona Tele2Drive">`{=html}
-```{=html}
-</p>
-```
-```{=html}
-<h1 align="center">
-```
-Tele2Drive
-```{=html}
-</h1>
-```
-```{=html}
-<p align="center">
-```
-`<b>`{=html}Polskie wydanie Tele2Drive -- spolszczenie wersji autorstwa
-dimzfrantic.`</b>`{=html}`<br>`{=html} Zamień Telegram w dysk o
-nieograniczonej pojemności w systemie Windows. Litera dysku w
-Eksploratorze plików (np. `<code>`{=html}T:`</code>`{=html}), a
-wszystkie dane przechowywane w prywatnym kanale Twojego konta Telegram.
-```{=html}
-</p>
-```
-```{=html}
-<p align="center">
-```
-`<img src="https://img.shields.io/badge/version-0.11.1%20beta-2AABEE?style=for-the-badge" alt="Wersja 0.11.1 beta">`{=html}
-`<img src="https://img.shields.io/badge/Windows-10%20%7C%2011-2B2B2B?style=for-the-badge&logo=windows" alt="Windows 10 i 11">`{=html}
-`<img src="https://img.shields.io/badge/UI-Polski-3DFF9A?style=for-the-badge" alt="Polski interfejs">`{=html}
-```{=html}
-</p>
-```
-> \[!IMPORTANT\] **To nieoficjalne polskie wydanie -- spolszczenie
-> programu Tele2Drive w wersji rozwijanej przez **dimzfrantic**:
-> [github.com/dimzfrantic/tele2drive](https://github.com/dimzfrantic/tele2drive).
-> Tele2Drive dimzfrantic bazuje na wcześniejszym projekcie
-> [Xerife TeleDisco](https://github.com/XerifeTech-code/xerife-teledisco),
-> którego autorem jest **Xerife Tech**. Autorstwo oryginalnego projektu
-> należy do Xerife Tech, a autorstwo wersji Tele2Drive do dimzfrantic.
-> To polskie tłumaczenie nie jest oficjalnym wydaniem żadnego z tych
-> autorów. Projekt nie jest powiązany z Xerife Tech ani z Telegramem.
 
-> \[!WARNING\] **Wersja beta: testuj program na plikach, których
-> ewentualną utratę możesz zaakceptować.** Program może nadal zawierać
-> nieodkryte błędy. Nie przechowuj w nim rodzinnych zdjęć, dokumentów
-> osobistych ani jedynych kopii ważnych plików. Niezastąpione dane
-> przechowuj również w innym miejscu.
+![Ikona Tele2Drive](assets/icon.png)
+
+# Tele2Drive
+
+**Polskie wydanie Tele2Drive – spolszczenie wersji autorstwa dimzfrantic.**
+
+Zamień Telegram w dysk o nieograniczonej pojemności w systemie Windows. Litera dysku w Eksploratorze plików (np. `T:`), a wszystkie dane przechowywane w prywatnym kanale Twojego konta Telegram.
+
+![Wersja 0.11.1 beta](https://img.shields.io/badge/version-0.11.1%20beta-2AABEE?style=for-the-badge)
+![Windows 10 i 11](https://img.shields.io/badge/Windows-10%20%7C%2011-2B2B2B?style=for-the-badge&logo=windows)
+![Polski interfejs](https://img.shields.io/badge/UI-Polski-3DFF9A?style=for-the-badge)
+
+> **WAŻNE:** To nieoficjalne polskie wydanie – spolszczenie programu Tele2Drive w wersji rozwijanej przez **dimzfrantic**: [GitHub](https://github.com/dimzfrantic/tele2drive). Tele2Drive bazuje na wcześniejszym projekcie Xerife TeleDisco, którego autorem jest **Xerife Tech**. Polskie tłumaczenie nie jest oficjalnym wydaniem żadnego z tych autorów. Projekt nie jest powiązany z Xerife Tech ani z Telegramem.
+
+> **UWAGA:** Wersja beta. Testuj program na plikach, których ewentualną utratę możesz zaakceptować. Nie przechowuj w nim jedynych kopii ważnych danych.
+
 
 ------------------------------------------------------------------------
 
@@ -70,12 +38,12 @@ jest **nieograniczona przestrzeń bez limitu rozmiaru pliku**.
   -----------------------------------------------------------------------------------------------------------------------------------------
   Plik                                                                                                  Opis
   ----------------------------------------------------------------------------------------------------- -----------------------------------
-  [**Tele2Drive-Public-Setup.exe**](../../releases/latest/download/Tele2Drive-Public-Setup.exe)         Instalator tworzy skrót, umożliwia
+  [**Tele2Drive-setup.exe**](../../releases/latest/download/Tele2Drive-setup.exe)        Instalator tworzy skrót, umożliwia
                                                                                                         uruchamianie programu wraz z
                                                                                                         systemem Windows i instaluje
                                                                                                         WinFsp.
 
-  [**Tele2Drive-Public-Portable.exe**](../../releases/latest/download/Tele2Drive-Public-Portable.exe)   Wersja przenośna, niewymagająca
+  [**Tele2Drive-Portable.exe**](../../releases/latest/download/Tele2Drive-Portable.exe)   Wersja przenośna, niewymagająca
                                                                                                         instalacji. Dane przechowuje w
                                                                                                         folderze `Tele2Drive-dados` obok
                                                                                                         pliku EXE.
