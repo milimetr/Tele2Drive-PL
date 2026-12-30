@@ -35,19 +35,10 @@ jest **nieograniczona przestrzeń bez limitu rozmiaru pliku**.
 
 ## Pobieranie
 
-  -----------------------------------------------------------------------------------------------------------------------------------------
-  Plik                                                                                                  Opis
-  ----------------------------------------------------------------------------------------------------- -----------------------------------
-  [**Tele2Drive-setup.exe**](../../releases/latest/download/Tele2Drive-setup.exe)        Instalator tworzy skrót, umożliwia
-                                                                                                        uruchamianie programu wraz z
-                                                                                                        systemem Windows i instaluje
-                                                                                                        WinFsp.
-
-  [**Tele2Drive-Portable.exe**](../../releases/latest/download/Tele2Drive-Portable.exe)   Wersja przenośna, niewymagająca
-                                                                                                        instalacji. Dane przechowuje w
-                                                                                                        folderze `Tele2Drive-dados` obok
-                                                                                                        pliku EXE.
-  -----------------------------------------------------------------------------------------------------------------------------------------
+ | Plik | Opis |
+|---|---|
+| [**Tele2Drive-setup.exe**](../../releases/latest/download/Tele2Drive-setup.exe) | Instalator tworzy skrót, umożliwia uruchamianie programu wraz z systemem Windows i instaluje WinFsp. |
+| [**Tele2Drive-Portable.exe**](../../releases/latest/download/Tele2Drive-Portable.exe) | Wersja przenośna, niewymagająca instalacji. Dane przechowuje w folderze `Tele2Drive-dados` obok pliku EXE. |
 
 Obie wersje są dostarczane **bez klucza aplikacji Telegram**. Przy
 pierwszym uruchomieniu należy wkleić własne wartości `api_id` i
