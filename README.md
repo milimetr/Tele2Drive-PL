@@ -354,7 +354,7 @@ Oryginalny projekt **Xerife TeleDisco** © 2026 **Xerife Tech** ·
 Wersja **Tele2Drive** i zmiana nazwy projektu: **dimzfrantic** ·
 [github.com/dimzfrantic/tele2drive](https://github.com/dimzfrantic/tele2drive)
 
-Polskie tłumaczenie: nieoficjalne spolszczenie projektu Tele2Drive. Milimetr
+Polskie tłumaczenie: nieoficjalne spolszczenie projektu Tele2Drive. Milimetr https://github.com/milimetr/Tele2Drive-PL/
 
 Program zbudowano z wykorzystaniem
 [Electron](https://www.electronjs.org/),
