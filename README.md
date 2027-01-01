@@ -43,8 +43,8 @@ space with no file-size limit**.
 
 | File | What it is |
 |---|---|
-| [**Tele2Drive-Public-Setup.exe**](../../releases/latest/download/Tele2Drive-Public-Setup.exe) | Installs with a shortcut, starts with Windows and installs WinFsp |
-| [**Tele2Drive-Public-Portable.exe**](../../releases/latest/download/Tele2Drive-Public-Portable.exe) | Runs without installing; keeps data in the `Tele2Drive-dados` folder next to the .exe |
+| [**Tele2Drive-Public-0.11.3-setup.exe**](https://github.com/milimetr/Tele2Drive-PL/releases/latest/download/Tele2Drive-Public-0.11.3-setup.exe) | Installs with a shortcut, starts with Windows and installs WinFsp |
+| [**Tele2Drive-Public-0.11.3-portable.exe**](https://github.com/milimetr/Tele2Drive-PL/releases/latest/download/Tele2Drive-Public-0.11.3-portable.exe) | Runs without installing; keeps data in the `Tele2Drive-dados` folder next to the .exe |
 
 Both builds ship **without a Telegram app key**: on first run you paste your own `api_id`/`api_hash`
 from [my.telegram.org](https://my.telegram.org) (*API development tools*) — see
