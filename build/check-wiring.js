@@ -28,6 +28,12 @@ const checks = {
   'ipc limparChaveApi': /ipcMain\.handle\('limparChaveApi'/.test(main),
   'preload exposes key fns': /salvarChaveApi:/.test(preload) && /limparChaveApi:/.test(preload),
   'ipc verificarAtualizacao': /ipcMain\.handle\('verificarAtualizacao'/.test(main),
+  'engine.cancelarTransferencia': /cancelarTransferencia\(id\)\s*\{/.test(engine),
+  'ipc cancelarTransferencia': /ipcMain\.handle\('cancelarTransferencia'/.test(main),
+  'preload exposes cancel fn': /cancelarTransferencia:/.test(preload),
+  'stub-preload knows cancel fn': stub.includes('cancelarTransferencia'),
+  'preload exposes dismiss failure fn': /descartarFalha:/.test(preload) && stub.includes('descartarFalha'),
+  'ipc descartarFalha': /ipcMain\.handle\('descartarFalha'/.test(main),
   'preload exposes update fns': ['verificarAtualizacao:', 'ignorarAtualizacao:', 'abrirAtualizacao:']
     .every((k) => preload.includes(k)),
   'stub-preload knows update fns': ['verificarAtualizacao', 'ignorarAtualizacao', 'abrirAtualizacao']
@@ -35,6 +41,8 @@ const checks = {
   // the update banner may only ever open this project's own release page
   'update link restricted': /url\.startsWith\(`https:\/\/github\.com\/\$\{atualizacao\.REPO\}\/releases\//.test(main),
   'no youtube link': !/youtube|YT_URL|abrirLink/i.test(main + js + html),
+  'telegram key link (login)': /<a href="https:\/\/my\.telegram\.org\/auth" target="_blank" rel="noopener">/.test(html),
+  'telegram key link (renderer)': js.includes('href="https://my.telegram.org/auth" target="_blank" rel="noopener"'),
   'footer credit': /Modified by <b>dimzfrantic<\/b> · Based on Xerife TeleDisco/.test(html),
 };
 let bad = 0;

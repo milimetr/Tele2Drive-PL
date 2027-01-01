@@ -33,21 +33,21 @@
   <section id="telaLogin" class="tela oculto">
     <h1>Zaloguj się do <span class="neon">Telegrama</span></h1>
     <p class="sub">Po zalogowaniu wszystko odbywa się automatycznie: na Twoim koncie zostanie utworzony prywatny kanał <b>Tele2Drive</b>, a dysk zostanie zamontowany.</p>
-    <div class="aviso beta">⚠️ <b>Wersja beta.</b> Tele2Drive jest nadal testowany. Używaj go tylko do przechowywania plików, których kopię masz w innym miejscu. Na razie nie umieszczaj tutaj jedynych kopii swoich prywatnych ani ważnych plików.</div>
-    <p class="erro-inline oculto" id="semChave">Ta kopia nie ma jeszcze klucza aplikacji Telegram. Wpisz poniżej własne api_id i api_hash, aby móc się zalogować.</p>
+    <div class="aviso beta">⚠️ <b>Wersja beta.</b> Tele2Drive jest nadal w fazie testów: używaj go wyłącznie do przechowywania plików, których kopię masz w innym miejscu. Na razie nie przechowuj tutaj jedynych kopii swoich prywatnych ani ważnych plików.</div>
+    <p class="erro-inline oculto" id="semChave">Ta kopia programu nie zawiera jeszcze klucza aplikacji Telegrama. Aby móc się zalogować, wpisz poniżej własne wartości api_id i api_hash. Możesz je uzyskać na stronie <a href="https://my.telegram.org/auth" target="_blank" rel="noopener">my.telegram.org</a>.</p>
     <div class="cartao oculto" id="passoChave">
       <h2>Klucz aplikacji Telegram</h2>
-      <p class="dica">Tele2Drive łączy się z Telegramem za pomocą klucza aplikacji zarejestrowanego na stronie <b>my.telegram.org</b> → API development tools. Utwórz klucz (bezpłatnie), a następnie wklej tutaj obie wartości. Są przechowywane wyłącznie na tym komputerze.</p>
+      <p class="dica">Tele2Drive komunikuje się z Telegramem za pomocą klucza aplikacji zarejestrowanego na stronie <a href="https://my.telegram.org/auth" target="_blank" rel="noopener">my.telegram.org</a> → API development tools. Zaloguj się na tej stronie, utwórz aplikację (bezpłatnie), a następnie wklej tutaj obie wartości. Są one przechowywane wyłącznie na tym komputerze.</p>
       <div class="linha">
         <label>api_id<input id="apiIdLogin" inputmode="numeric" placeholder="1234567" autocomplete="off"></label>
-        <label>api_hash<input id="apiHashLogin" type="password" placeholder="32 hex characters" autocomplete="off"></label>
-      </div>
+        <label>api_hash<input id="apiHashLogin" type="password" placeholder="32 znaki szesnastkowe" autocomplete="off"></label>
+     </div>
       <p class="erro-inline oculto" id="erroChave"></p>
       <div class="acoes"><button class="prim" id="btSalvarChaveLogin">Zapisz i kontynuuj</button><button class="sec oculto" id="btCancelarChave">Wróć do logowania</button></div>
     </div>
     <div class="cartao oculto" id="passoReconectando">
       <h2>Logowanie do Twojego konta...</h2>
-      <p class="dica" id="dicaReconectando">Używam zapisanego logowania. Nie musisz ponownie skanować kodu.</p>
+      <p class="dica" id="dicaReconectando">Korzystanie z zapisanego logowania. Nie musisz ponownie skanować kodu.</p>
       <div class="barra"><i class="anda"></i></div>
       <div class="acoes"><button class="sec" id="btOutraConta">Zaloguj się na inne konto</button></div>
     </div>
@@ -56,16 +56,16 @@
       <button class="aba" data-aba="tel">Telefon</button>
     </div>
     <div class="cartao qrcartao" id="passoQr">
-      <div class="qrbox"><img id="qrImg" alt="Login QR Code"><div id="qrCarregando" class="qrcarr">Generowanie kodu QR…</div></div>
+      <div class="qrbox"><img id="qrImg" alt="Kod QR do logowania"><div id="qrCarregando" class="qrcarr">Generowanie kodu QR…</div></div>
       <ol class="passos">
-        <li>Otwórz <b>Telegram</b> w telefonie.</li>
-        <li>Przejdź do <b>Ustawienia → Urządzenia → Połącz urządzenie</b>.</li>
-        <li>Skieruj aparat na ten kod QR.</li>
+        <li>Otwórz aplikację <b>Telegram</b> w telefonie.</li>
+        <li>Przejdź do <b>Ustawienia → Urządzenia → Dodaj urządzenie</b>.</li>
+        <li>Skieruj aparat telefonu na ten kod QR.</li>
       </ol>
-    </div>
+     </div>
     <div class="cartao oculto" id="passoTel">
-      <h2>Twój numer</h2>
-      <label>Twój numer telefonu w Telegramie (z numerem kierunkowym kraju)<input id="tel" placeholder="+1 555 000 0000" inputmode="tel" autocomplete="off"></label>
+      <h2>Twój numer telefonu</h2>
+      <label>Twój numer telefonu w Telegramie (z numerem kierunkowym kraju)<input id="tel" placeholder="+48 500 000 000" inputmode="tel" autocomplete="off"></label>
       <p class="dica" id="telPrevia"></p>
       <div class="acoes"><button class="prim" id="btCodigo">Wyślij kod</button></div>
     </div>
@@ -77,8 +77,8 @@
     </div>
     <div class="cartao oculto" id="passoSenha">
       <h2>Weryfikacja dwuetapowa</h2>
-      <p class="dica">Twoje konto jest zabezpieczone hasłem weryfikacji dwuetapowej. Wpisz je, aby zakończyć.</p>
-      <label>Hasło chmury Telegram<input id="senha" type="password" autocomplete="off"></label>
+      <p class="dica">Twoje konto jest zabezpieczone hasłem weryfikacji dwuetapowej. Wpisz je, aby zakończyć logowanie.</p>
+      <label>Hasło w chmurze Telegrama<input id="senha" type="password" autocomplete="off"></label>
       <div class="acoes"><button class="prim" id="btSenha">Potwierdź</button></div>
     </div>
     <div class="acoes oculto" id="linhaTrocarChave"><button class="sec" id="btTrocarChave">Zmień klucz aplikacji</button></div>
@@ -91,15 +91,15 @@
       <div class="disco-icone"><img src="../assets/icon.png" alt=""></div>
       <div class="disco-info">
         <h1 id="discoTitulo">Tele2Drive</h1>
-        <p id="discoSub" class="sub">Dysk odmontowany</p>
+        <p id="discoSub" class="sub">Odmontowano</p>
         <div class="barra"><i style="width:2%"></i></div>
         <small id="discoUso">∞ wolnego miejsca</small>
       </div>
       <div class="disco-acoes">
-        <label class="letra">Litera<select id="letra"></select></label>
-        <button class="prim" id="btMontar">Zamontuj dysk</button>
-        <button class="sec oculto" id="btAbrir">Otwórz w Eksploratorze</button>
-        <button class="sec oculto" id="btDesmontar">Odmontuj</button>
+        <label class="letra">Litera dysku<select id="letra"></select></label>
+<button class="prim" id="btMontar">Zamontuj dysk</button>
+<button class="sec oculto" id="btAbrir">Otwórz w Eksploratorze plików</button>
+<button class="sec oculto" id="btDesmontar">Odmontuj dysk</button>
       </div>
     </div>
 
@@ -112,22 +112,23 @@
 
     <div class="cartao">
       <h2>Transfery</h2>
-      <div id="atividade" class="atividade"><p class="vazio">Brak aktywnych transferów.</p></div>
+      <div id="atividade" class="atividade"><p class="vazio">Obecnie brak transferów.</p></div>
+      <p class="dica" id="avisoTransf">Pliki widoczne na tej liście nie zostały jeszcze przesłane do Telegrama. Dzięki pamięci podręcznej dysku pojawiają się w Eksploratorze plików jeszcze przed zakończeniem przesyłania. Zachowaj oryginalne pliki, dopóki lista nie będzie pusta.</p>
     </div>
     <div class="aviso oculto" id="avisoWinfsp">
-      <span>Brakuje składnika <b>WinFsp</b>. Bez niego dysk obsługuje tylko pliki o rozmiarze do 50 MB. WinFsp jest dołączony do Tele2Drive — wystarczy go zainstalować (system Windows poprosi o zgodę).</span>
-      <button class="prim" id="btWinfsp">Zainstaluj WinFsp</button>
+      <span>Brakuje składnika <b>WinFsp</b>: bez niego dysk obsługuje tylko pliki o rozmiarze do 50 MB. Jest dołączony do Tele2Drive — wystarczy go zainstalować (system Windows poprosi o zgodę).</span>
+<button class="prim" id="btWinfsp">Zainstaluj WinFsp</button>
     </div>
   </section>
 
   <section id="telaSync" class="tela oculto">
     <h1>Synchronizacja</h1>
-    <p class="sub">Przenosi na dysk pliki, które masz już w Telegramie, i porządkuje je w folderach. Pliki nie są ponownie wysyłane i nie zajmują dodatkowego miejsca.</p>
+    <p class="sub">Dodaje do dysku pliki, które masz już na Telegramie, i porządkuje je w folderach. Żadne pliki nie są przesyłane ponownie ani nie zajmują dodatkowego miejsca.</p>
     <div class="cartao">
-      <h2>Jak wygląda to na dysku</h2>
+      <h2>Jak wygląda struktura na dysku</h2>
       <p class="dica caminho">Tele2Drive\Telegram\<b>Nazwa czatu</b>\Zdjęcia · Filmy · Muzyka · Dokumenty · Programy · Archiwa · Inne</p>
-      <p class="dica">Usunięcie pliku z tego folderu usuwa go tylko z dysku — oryginalna wiadomość pozostaje w Telegramie. Naklejki, GIF-y, wiadomości głosowe i okrągłe filmy nie są uwzględniane.</p>
-      <div class="sync-status" id="syncStatus">Jeszcze nie zsynchronizowano.</div>
+      <p class="dica">Usunięcie pliku z tego folderu powoduje jedynie usunięcie go z dysku — oryginalna wiadomość pozostaje na Telegramie. Naklejki, GIF-y, wiadomości głosowe i okrągłe filmy są pomijane.</p>
+      <div class="sync-status" id="syncStatus">Synchronizacja nie została jeszcze wykonana.</div>
       <div class="barra oculto" id="syncBarra"><i class="anda"></i></div>
       <div class="acoes">
         <button class="prim" id="btSincronizar">Synchronizuj teraz</button>
@@ -147,58 +148,60 @@
     </div>
     <div class="cartao">
       <h2>Foldery = kanały prywatne</h2>
-      <p class="dica">Każdy folder utworzony na dysku (poza folderem Telegram) staje się <b>kanałem prywatnym</b> o tej samej nazwie, a jego pliki są w nim przechowywane. Każdy kanał prywatny utworzony w Telegramie — także w telefonie — staje się tutaj folderem. To, co wyślesz na kanał, pojawi się w folderze, a usunięcie czegoś z kanału spowoduje usunięcie tego z folderu. Zmiana nazwy folderu zmienia również nazwę kanału.</p>
-      <p class="dica">Usunięcie całego folderu usuwa go tylko z dysku. Kanał wraz z całą zawartością pozostaje w Telegramie i możesz ponownie wyświetlić go tutaj.</p>
-      <div class="convs" id="listaPastas"><p class="vazio">Nie ma jeszcze folderów. Utwórz folder na dysku lub kanał prywatny w Telegramie.</p></div>
+      <p class="dica">Każdy folder utworzony na dysku (poza folderem Telegram) staje się <b>kanałem prywatnym</b> o tej samej nazwie, a jego pliki są tam przechowywane. Każdy kanał prywatny utworzony na Telegramie, nawet z telefonu, staje się tutaj folderem. To, co wysyłasz na kanale, pojawia się w folderze, a to, co usuwasz z kanału, znika z folderu. Zmiana nazwy folderu powoduje również zmianę nazwy kanału.</p>
+      <p class="dica">Usunięcie całego folderu usuwa go tylko z dysku — kanał pozostaje na Telegramie wraz z całą zawartością i możesz go tutaj przywrócić.</p>
+      <div class="convs" id="listaPastas"><p class="vazio">Nie ma jeszcze żadnych folderów. Utwórz folder na dysku lub kanał prywatny na Telegramie.</p></div>
     </div>
     <div class="cartao">
       <h2>Czaty do synchronizacji</h2>
-      <p class="dica">Wybierz, skąd pobierać pliki (trafią do folderu Telegram). Twoje kanały prywatne nie są tutaj wyświetlane, ponieważ stały się już folderami.</p>
+      <p class="dica">Wybierz, skąd mają być pobierane pliki (trafią do folderu Telegram). Twoje kanały prywatne nie są tutaj wyświetlane, ponieważ zostały już zamienione na foldery.</p>
       <div class="linha">
         <input id="filtroConv" placeholder="Szukaj czatów..." spellcheck="false">
         <button class="sec" id="btMarcarMeus">Tylko moje</button>
         <button class="sec" id="btDesmarcar">Odznacz wszystko</button>
       </div>
-      <div class="convs" id="listaConv"><p class="vazio">Otwórz tę kartę po zalogowaniu, aby wczytać swoje czaty.</p></div>
+      <div class="convs" id="listaConv"><p class="vazio">Otwórz tę kartę po zalogowaniu, aby załadować listę czatów.</p></div>
       <div class="acoes"><button class="sec" id="btSalvarConv">Zapisz wybór</button></div>
     </div>
     <div class="cartao">
       <h2>Inne komputery</h2>
-      <p class="dica">Zainstaluj Tele2Drive na drugim komputerze i zaloguj się na <b>to samo konto</b>. Dysk będzie wyglądał identycznie, z tymi samymi folderami i plikami. Zmiany wprowadzone na jednym komputerze pojawią się na drugim po około minucie.</p>
-      <div class="acoes"><button class="sec" id="btBuscar">Sprawdź zmiany teraz</button></div>
+      <p class="dica">Zainstaluj Tele2Drive na drugim komputerze i zaloguj się na <b>to samo konto</b>. Dysk będzie wyglądał identycznie, z tymi samymi folderami i plikami. Zmiany wprowadzone na jednym komputerze pojawią się na drugim w ciągu około 1 minuty.</p>
+      <div class="acoes"><button class="sec" id="btBuscar">Sprawdź teraz, czy są zmiany</button></div>
     </div>
   </section>
 
   <section id="telaOpcoes" class="tela oculto">
     <h1>Opcje</h1>
     <div class="cartao">
-      <label class="chave"><input type="checkbox" id="optAutoMount"> Montuj dysk automatycznie przy uruchamianiu systemu</label>
-      <label class="chave"><input type="checkbox" id="optAutoStart"> Uruchamiaj wraz z systemem Windows (minimalizuj do zasobnika)</label>
-      <h2>Jak pliki są kopiowane do Telegrama</h2>
-      <label class="chave opcao"><input type="radio" name="modoEnvio" value="direto"><span><b>Wysyłanie bezpośrednie (zalecane)</b><br><small>Plik jest wysyłany bezpośrednio do Telegrama podczas kopiowania. Nic nie jest zapisywane na dysku C:. Okno kopiowania systemu Windows pokazuje rzeczywiste tempo wysyłania, dlatego operacja może potrwać dłużej.</small></span></label>
-      <label class="chave opcao"><input type="radio" name="modoEnvio" value="cache"><span><b>Z użyciem pamięci podręcznej dysku</b><br><small>Kopiowanie kończy się szybko, a wysyłanie trwa w tle. Ta opcja pozwala również edytować pliki bezpośrednio na dysku (Word, Excel). Wykorzystuje miejsce w folderze pamięci podręcznej.</small></span></label>
-      <label id="lblCache" class="oculto">Maksymalny rozmiar pamięci podręcznej wysyłania (GB)<input id="optCache" type="number" min="1" max="500"></label>
+      <label class="chave"><input type="checkbox" id="optAutoMount"> Automatycznie montuj dysk przy uruchamianiu systemu</label>
+      <label class="chave"><input type="checkbox" id="optAutoStart"> Uruchamiaj wraz z systemem Windows (zminimalizowany do zasobnika systemowego)</label>
+      <label>Nazwa dysku (wyświetlana w Eksploratorze plików)<input id="optDriveName" type="text" maxlength="32" placeholder="Tele2Drive"></label>
+      <p class="dica">Zapisanie nowej nazwy powoduje ponowne zamontowanie dysku. Nie zmienia nazwy kanału Telegram. Wymaga WinFsp.</p>      
+      <h2>Sposób przesyłania kopii do Telegrama</h2>
+      <label class="chave opcao"><input type="radio" name="modoEnvio" value="direto"><span><b>Przesyłanie bezpośrednie (zalecane)</b><br><small>Plik jest przesyłany bezpośrednio do Telegrama podczas kopiowania. Nic nie jest zapisywane na dysku C:. Okno kopiowania w systemie Windows pokazuje rzeczywiste tempo przesyłania, dlatego kopiowanie może potrwać dłużej.</small></span></label>
+      <label class="chave opcao"><input type="radio" name="modoEnvio" value="cache"><span><b>Z użyciem pamięci podręcznej dysku</b><br><small>Kopiowanie kończy się szybko, a przesyłanie jest kontynuowane w tle. Ta opcja umożliwia również edytowanie plików bezpośrednio na dysku (Word, Excel). Zajmuje miejsce w folderze pamięci podręcznej. Plik pojawia się w Eksploratorze plików, zanim zostanie przesłany do Telegrama — zachowaj oryginał, dopóki plik nie zniknie z listy transferów.</small></span></label>
+      <label id="lblCache" class="oculto">Maksymalny rozmiar pamięci podręcznej przesyłania (GB)<input id="optCache" type="number" min="1" max="500"></label>
       <h2>Pamięć podręczna odczytu (ikony i miniatury)</h2>
-      <p class="dica">Przechowuje tylko początek każdego pliku (wykorzystywany przez system Windows do tworzenia miniatur i wyświetlania informacji o plikach), dzięki czemu foldery otwierają się szybciej. Wybierz, ile miejsca może zajmować.</p>
+      <p class="dica">Przechowuje tylko początkową część każdego pliku (wykorzystywaną przez system Windows do wyświetlania miniatur i informacji o plikach), dzięki czemu foldery otwierają się szybciej. Wybierz, ile miejsca może zajmować.</p>
       <label>Maksymalny rozmiar<select id="optPrevias">
         <option value="0">Wyłączona (nic nie jest przechowywane)</option><option value="256">256 MB</option><option value="512">512 MB</option><option value="1024">1 GB</option>
         <option value="2048">2 GB</option><option value="5120">5 GB</option><option value="10240">10 GB</option>
       </select></label>
       <p class="dica" id="infoPrevias"></p>
       <h2>Folder pamięci podręcznej</h2>
-      <p class="dica">Aby nie zapełniać dysku C:, umieść pamięć podręczną na innym dysku (np. D:).</p>
+      <p class="dica">Aby uniknąć zapełnienia dysku C:, umieść pamięć podręczną na innym dysku (np. D:).</p>
       <p class="dica caminho" id="infoPastaCache"></p>
       <div class="acoes"><button class="sec" id="btPastaCache">Wybierz inny folder...</button><button class="sec" id="btPastaPadrao">Użyj domyślnego folderu</button></div>
       <h2>Ikony i miniatury</h2>
-      <label class="chave"><input type="checkbox" id="optMiniaturas"> Wstępnie wczytuj ikony i miniatury całego dysku w tle</label>
-      <p class="dica">Stopniowo, nie przeszkadzając w pracy, przygotowuje ikony programów oraz miniatury zdjęć, filmów, plików PDF, książek i dokumentów. System Windows zachowuje je, dzięki czemu foldery otwierają się z gotowymi ikonami — nawet po ponownym uruchomieniu komputera. W pierwszej kolejności przetwarzany jest otwierany folder.</p>
+      <label class="chave"><input type="checkbox" id="optMiniaturas"> Wstępnie ładuj ikony i miniatury z całego dysku w tle</label>
+      <p class="dica">Stopniowo, bez zakłócania pracy, przygotowuje ikony programów oraz miniatury zdjęć, filmów, plików PDF, książek i dokumentów. System Windows zachowuje je, dzięki czemu foldery otwierają się z gotowymi ikonami — nawet po ponownym uruchomieniu komputera. W pierwszej kolejności przetwarzany jest otwierany folder.</p>
       <p class="dica" id="infoMiniaturas"></p>
       <div class="acoes"><button class="prim" id="btSalvarOpc">Zapisz</button><button class="sec" id="btLimparPrevias">Wyczyść pamięć podręczną odczytu</button></div>
     </div>
     <div class="cartao">
       <h2>Szyfrowanie plików (opcjonalne)</h2>
-      <p class="dica">Domyślnie jest wyłączone. Po włączeniu każdy wysyłany plik jest <b>szyfrowany na Twoim komputerze</b> (AES-256), zanim trafi do Telegrama. W Telegramie pozostaje zaszyfrowanym plikiem o losowej nazwie: <b>nikt nie może go otworzyć</b> — nawet sam Telegram ani osoba, która uzyska dostęp do Twojego konta. Plik można otworzyć wyłącznie przez Tele2Drive, przy użyciu Twojego konta i hasła szyfrowania.</p>
-      <div class="aviso">Jeśli zapomnisz tego hasła, nikt nie będzie w stanie odzyskać zaszyfrowanych plików. Nie można ich również otworzyć w aplikacji Telegram w telefonie — są dostępne tylko przez Tele2Drive. Pliki, które już znajdują się na dysku, nie zostaną zmienione. Szyfrowanie będzie dotyczyć kolejnych wysyłanych plików.</div>
+      <p class="dica">Domyślnie jest wyłączone. Po włączeniu każdy przesyłany plik jest <b>szyfrowany na tym komputerze</b> (AES-256) przed wysłaniem do Telegrama. W Telegramie pozostaje jako zaszyfrowany plik z losową nazwą: <b>nikt nie może go otworzyć</b>, nawet sam Telegram ani osoba, która uzyska dostęp do Twojego konta. Plik można otworzyć wyłącznie za pomocą Tele2Drive, przy użyciu Twojego konta i hasła szyfrowania.</p>
+      <div class="aviso">Jeśli zapomnisz tego hasła, nikt nie będzie mógł odzyskać zaszyfrowanych plików. Nie można ich również otworzyć w aplikacji Telegram na telefonie — dostęp do nich jest możliwy tylko przez Tele2Drive. Pliki znajdujące się już na dysku nie ulegają zmianie — szyfrowanie dotyczy kolejnych przesyłanych plików.</div>
       <p class="dica" id="cifraStatus"></p>
       <div id="cifraNova" class="oculto">
         <div class="linha">
@@ -212,7 +215,7 @@
         <div class="acoes"><button class="prim" id="btCifraDesbloq">Odblokuj na tym komputerze</button></div>
       </div>
       <div id="cifraAtiva" class="oculto">
-        <label class="chave"><input type="checkbox" id="optCifrar"> Szyfruj kolejne wysyłane pliki</label>
+        <label class="chave"><input type="checkbox" id="optCifrar"> Szyfruj kolejne przesyłane pliki</label>
         <details>
           <summary>Zmień hasło</summary>
           <div class="linha">
@@ -226,15 +229,15 @@
     </div>
     <div class="cartao">
       <h2>Klucz aplikacji Telegram</h2>
-      <p class="dica" id="chaveIntro">Tele2Drive łączy się z Telegramem za pomocą klucza aplikacji (api_id i api_hash) zarejestrowanego na stronie my.telegram.org.</p>
+      <p class="dica" id="chaveIntro">Tele2Drive komunikuje się z Telegramem za pomocą klucza aplikacji (api_id i api_hash) zarejestrowanego na stronie <a href="https://my.telegram.org/auth" target="_blank" rel="noopener">my.telegram.org</a>.</p>
       <p class="dica" id="chaveStatus"></p>
       <details class="avancado" id="chaveDetalhes">
-        <summary>Użyj własnych api_id i api_hash</summary>
+        <summary>Użyj własnych wartości api_id i api_hash</summary>
         <div class="linha">
           <label>api_id<input id="apiId" inputmode="numeric" placeholder="1234567" autocomplete="off"></label>
-          <label>api_hash<input id="apiHash" type="password" placeholder="32 hex characters" autocomplete="off"></label>
+          <label>api_hash<input id="apiHash" type="password" placeholder="32 znaki szesnastkowe" autocomplete="off"></label>
         </div>
-        <p class="dica">Uzyskasz je na stronie my.telegram.org → API development tools. Chroń swój api_hash — po zapisaniu nie będzie ponownie wyświetlany. Zmiana klucza spowoduje wylogowanie.</p>
+        <p class="dica">Znajdziesz je na stronie <a href="https://my.telegram.org/auth" target="_blank" rel="noopener">my.telegram.org/auth</a> → API development tools. Zachowaj api_hash w tajemnicy — po zapisaniu nie będzie już wyświetlany. Zmiana klucza spowoduje wylogowanie.</p>
         <div class="acoes">
           <button class="prim" id="btSalvarChave">Zapisz klucz</button>
           <button class="sec" id="btLimparChave">Użyj wbudowanego klucza</button>
@@ -243,17 +246,18 @@
     </div>
     <div class="cartao">
       <h2>Konto i dane</h2>
-      <p class="dica">Pliki są przechowywane w kanale prywatnym <b id="nomeCanal">Tele2Drive</b>. Indeks (nazwy i foldery) jest również zapisywany i przypinany w tym kanale.</p>
+      <p class="dica">Pliki są przechowywane w kanale prywatnym <b id="nomeCanal">Tele2Drive</b>. Indeks (nazwy i foldery) jest również zapisywany w tym kanale i przypięty.</p>
       <div class="acoes">
-        <button class="sec" id="btBackup">Zapisz indeks w Telegramie</button>
+        <button class="sec" id="btBackup">Zapisz teraz indeks w Telegramie</button>
         <button class="sec" id="btDados">Otwórz folder danych</button>
+        <button class="sec" id="btChecarAtualizacao">Sprawdź dostępność aktualizacji</button>
         <button class="perigo" id="btSair">Wyloguj się</button>
       </div>
     </div>
   </section>
 
   <section id="telaRegistro" class="tela oculto">
-    <h1>Dziennik</h1>
+    <h1>Dziennik zdarzeń</h1>
     <pre id="log" class="log"></pre>
   </section>
 
@@ -262,8 +266,8 @@
 
 <footer class="rodape">
   <span>Zmodyfikowano przez <b>dimzfrantic</b> · Na podstawie Xerife TeleDisco</span>
-  <span id="versaoApp">v0.11.1</span>
-<span>Tłumaczenie na język polski: <b>Robert Chruszczyk</b></span>
+  <span id="versaoApp">v0.11.3</span>
+  <span>Tłumaczenie na język polski: <b>Robert Chruszczyk</b></span>
 </footer>
 <script type="module" src="app.js"></script>
 </body>

@@ -120,7 +120,7 @@ class IndexStore {
     if (n === '/') return this.nodes.get('/');
     const existing = this.get(n);
     if (existing) {
-      if (existing.type !== 'dir') throw Object.assign(new Error('A file with that name already exists'), { code: 'ENOTDIR' });
+      if (existing.type !== 'dir') throw Object.assign(new Error('Plik o tej nazwie już istnieje'), { code: 'ENOTDIR' });
       return existing;
     }
     this.mkdirp(parentOf(n), true);
@@ -134,9 +134,9 @@ class IndexStore {
 
   mkdir(p) {
     const n = norm(p);
-    if (this.get(n)) throw Object.assign(new Error('Already exists'), { code: 'EEXIST' });
+    if (this.get(n)) throw Object.assign(new Error('Już istnieje'), { code: 'EEXIST' });
     const parent = this.get(parentOf(n));
-    if (!parent || parent.type !== 'dir') throw Object.assign(new Error('Parent folder does not exist'), { code: 'ENOENT' });
+    if (!parent || parent.type !== 'dir') throw Object.assign(new Error('Folder nadrzędny nie istnieje'), { code: 'ENOENT' });
     const node = this.mkdirp(n, true);
     this.changed();
     return node;
@@ -160,9 +160,9 @@ class IndexStore {
   /** Remove arquivo ou pasta (recursivo). Retorna todas as partes removidas. */
   remove(p) {
     const k = keyOf(p);
-    if (k === '/') throw Object.assign(new Error('Cannot delete the root'), { code: 'EPERM' });
+    if (k === '/') throw Object.assign(new Error('Nie można usunąć katalogu głównego'), { code: 'EPERM' });
     const node = this.nodes.get(k);
-    if (!node) throw Object.assign(new Error('Not found'), { code: 'ENOENT' });
+    if (!node) throw Object.assign(new Error('Nie znaleziono'), { code: 'ENOENT' });
     const removed = [];
     const now = Date.now();
     const walk = (key) => {
@@ -183,18 +183,18 @@ class IndexStore {
   /** Move/renomeia. Só mexe no índice: nada é reenviado ao Telegram. */
   move(from, to, overwrite) {
     const src = this.get(from);
-    if (!src) throw Object.assign(new Error('Source does not exist'), { code: 'ENOENT' });
+    if (!src) throw Object.assign(new Error('Źródło nie istnieje'), { code: 'ENOENT' });
     const dst = norm(to);
     if (keyOf(dst) === keyOf(from) && src.path === dst) return [];
     if ((keyOf(dst) + '/').startsWith(keyOf(from) + '/') && keyOf(dst) !== keyOf(from)) {
-      throw Object.assign(new Error('Cannot move a folder into itself'), { code: 'EINVAL' });
+      throw Object.assign(new Error('Nie można przenieść folderu do samego siebie'), { code: 'EINVAL' });
     }
     const parent = this.get(parentOf(dst));
-    if (!parent || parent.type !== 'dir') throw Object.assign(new Error('Destination folder does not exist'), { code: 'ENOENT' });
+    if (!parent || parent.type !== 'dir') throw Object.assign(new Error('Folder docelowy nie istnieje'), { code: 'ENOENT' });
     let removed = [];
     const existing = this.get(dst);
     if (existing && keyOf(dst) !== keyOf(from)) {
-      if (!overwrite) throw Object.assign(new Error('Destination already exists'), { code: 'EEXIST' });
+      if (!overwrite) throw Object.assign(new Error('Element docelowy już istnieje'), { code: 'EEXIST' });
       removed = this.remove(dst);
     }
     // coleta subárvore
@@ -223,11 +223,11 @@ class IndexStore {
 
   copy(from, to, overwrite) {
     const src = this.get(from);
-    if (!src) throw Object.assign(new Error('Source does not exist'), { code: 'ENOENT' });
+    if (!src) throw Object.assign(new Error('Źródło nie istnieje'), { code: 'ENOENT' });
     const dst = norm(to);
     let removed = [];
     if (this.get(dst)) {
-      if (!overwrite) throw Object.assign(new Error('Destination already exists'), { code: 'EEXIST' });
+      if (!overwrite) throw Object.assign(new Error('Element docelowy już istnieje'), { code: 'EEXIST' });
       removed = this.remove(dst);
     }
     const srcPath = src.path;

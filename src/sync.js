@@ -110,11 +110,11 @@ function migrarCategorias(index, log) {
   for (const p of alvos) {
     const m = p.match(RE_CATEGORIA_ANTIGA);
     const novo = `${PASTA_RAIZ}/${m[1]}/${CATEGORIAS_ANTIGAS[m[2]]}`;
-    if (index.get(novo)) { if (log) log(`Category migration: kept ${p} (${novo} already exists).`); continue; }
+    if (index.get(novo)) { if (log) log(`Migracja kategorii: zachowano ${p} (${novo} już istnieje).`); continue; }
     try { index.move(p, novo); movidos++; }
-    catch (e) { if (log) log(`Category migration failed for ${p}:`, e.message); }
+    catch (e) { if (log) log(`Nie udało się przenieść kategorii dla ${p}:`, e.message); }
   }
-  if (movidos && log) log(`Category migration: ${movidos} folder(s) renamed to English.`);
+  if (movidos && log) log(`Migracja kategorii: zmieniono nazwy: ${movidos} folderów na angielskie.`);
   return movidos;
 }
 
@@ -215,7 +215,7 @@ async function reconciliarMensagensPrincipal(tg, index, log, apagarOrfas) {
     removidos++;
     if (apagarOrfas && restos.length > 1) await apagarOrfas(restos).catch(() => {});
   }
-  if (removidos && log) log(`Main channel: ${removidos} file(s) deleted on Telegram removed from the drive.`);
+  if (removidos && log) log(`Kanał główny: ${removidos} pliki usunięte na Telegramie usunięto również z dysku.`);
   return removidos;
 }
 

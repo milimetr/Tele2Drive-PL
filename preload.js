@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('api', {
   qrCancelar: call('qrCancelar'),
   pararReconexao: call('pararReconexao'),
   limparPrevias: call('limparPrevias'),
+  cancelarTransferencia: call('cancelarTransferencia'),
+  descartarFalha: call('descartarFalha'),
   aoErro: (fn) => ipcRenderer.on('erro', (_e, m) => fn(m)),
   montar: call('montar'),
   desmontar: call('desmontar'),

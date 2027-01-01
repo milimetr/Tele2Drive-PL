@@ -11,6 +11,7 @@ const { computeCheck } = require('telegram/Password');
 const { Previas } = require('./previas');
 const { aplicarCTR, novoCifrador } = require('./cifra');
 const crypto = require('crypto');
+const { FloodWaitGate } = require('./flood-wait');
 
 const CHANNEL_TITLE = 'Tele2Drive';
 const CHANNEL_MARK = '#teledisco-v1';
@@ -46,11 +47,12 @@ class TelegramStorage {
     this.apiId = Number(apiId);
     this.apiHash = String(apiHash);
     this.log = log || (() => {});
+    this.floodWait = new FloodWaitGate({ log: this.log });
     this.client = new TelegramClient(new StringSession(session || ''), this.apiId, this.apiHash, {
       connectionRetries: 10,
       autoReconnect: true,
       deviceModel: 'Tele2Drive',
-      appVersion: '0.11.1',
+      appVersion: '0.11.3',
       systemVersion: 'Windows',
     });
     this.client.setLogLevel('error');
@@ -95,12 +97,12 @@ class TelegramStorage {
   }
 
   async signIn(code) {
-    if (!this._login) throw new Error('Request the code first');
+    if (!this._login) throw new Error('Najpierw zażądaj kodu logowania');
     try {
       const r = await this.client.invoke(new Api.auth.SignIn({
         phoneNumber: this._login.phone, phoneCodeHash: this._login.hash, phoneCode: String(code).trim(),
       }));
-      if (r instanceof Api.auth.AuthorizationSignUpRequired) throw new Error('This number has no Telegram account. Create the account in the Telegram app first.');
+      if (r instanceof Api.auth.AuthorizationSignUpRequired) throw new Error('Ten numer nie ma konta Telegram. Najpierw utwórz konto w aplikacji Telegram.');
       return { needPassword: false };
     } catch (e) {
       if (e.errorMessage === 'SESSION_PASSWORD_NEEDED') return { needPassword: true };
@@ -174,7 +176,7 @@ class TelegramStorage {
       try {
         await this.client.invoke(new Api.channels.GetChannels({ id: [new Api.InputChannel({ channelId: bigInt(saved.id), accessHash: bigInt(saved.hash) })] }));
         return { ...saved, created: false };
-      } catch (e) { this.log('Saved channel invalid, searching...', e.message); this.peer = null; }
+      } catch (e) { this.log('Zapisany kanał jest nieprawidłowy, wyszukiwanie...', e.message); this.peer = null; }
     }
     // procura nos diálogos um canal criado pelo app
     for await (const d of this.client.iterDialogs({ limit: 500 })) {
@@ -191,7 +193,7 @@ class TelegramStorage {
     }
     const res = await this.client.invoke(new Api.channels.CreateChannel({
       title: CHANNEL_TITLE,
-      about: `Tele2Drive storage. Do not delete the messages here. ${CHANNEL_MARK}`,
+      about: `Magazyn Tele2Drive. Nie usuwaj wiadomości z tego kanału. ${CHANNEL_MARK}`,
       broadcast: true,
     }));
     const ch = res.chats.find((c) => c instanceof Api.Channel);
@@ -204,13 +206,13 @@ class TelegramStorage {
   async uploadFile(localPath, displayName, caption, onProgress, ref) {
     const size = fs.statSync(localPath).size;
     const file = new CustomFile(displayName || path.basename(localPath), size, localPath);
-    const msg = await this.client.sendFile(ref ? this._peerDe(ref) : this.peer, {
+    const msg = await this.floodWait.run('messages.SendMedia', () => this.client.sendFile(ref ? this._peerDe(ref) : this.peer, {
       file,
       caption: (caption || '').slice(0, 1000),
       forceDocument: true,
       workers: 8,
       progressCallback: onProgress ? (p) => onProgress(Number(p)) : undefined,
-    });
+    }));
     this._msgCache.set((ref ? `${ref.type}${ref.id || ''}` : 'tdc') + ':' + msg.id, { msg, at: Date.now() });
     return { msgId: msg.id, size };
   }
@@ -232,18 +234,19 @@ class TelegramStorage {
     const mandar = (i, bytes, total) => {
       const p = (async () => {
         for (let t = 0; ; t++) {
-          if (cancelado) throw new Error('Upload cancelled');
-          let sender;
+          if (cancelado) throw new Error('Wysyłanie anulowane');
           try {
-            sender = await tg.client.getSender(tg.client.session.dcId);
-            await sender.send(grande
-              ? new Api.upload.SaveBigFilePart({ fileId, filePart: i, fileTotalParts: total, bytes })
-              : new Api.upload.SaveFilePart({ fileId, filePart: i, bytes }));
+            await tg.floodWait.run('upload.SaveFilePart', async () => {
+              const sender = await tg.client.getSender(tg.client.session.dcId);
+              return sender.send(grande
+                ? new Api.upload.SaveBigFilePart({ fileId, filePart: i, fileTotalParts: total, bytes })
+                : new Api.upload.SaveFilePart({ fileId, filePart: i, bytes }));
+            }, { isCancelled: () => cancelado, throttle: false });
             enviado += bytes.length;
             if (onProgress) onProgress(enviado);
             return;
           } catch (e) {
-            if (e.seconds) { await new Promise((r) => setTimeout(r, Math.min(e.seconds, 60) * 1000)); continue; }
+            if (e && (e.cancelled || e.floodWaitLimit)) throw e;
             if (t < 8) { await new Promise((r) => setTimeout(r, 1000 * (t + 1))); continue; }
             throw e;
           }
@@ -298,15 +301,15 @@ class TelegramStorage {
         }
         await Promise.all([...voando]).catch(() => {});
         if (erro) throw erro;
-        if (conhecido && recebido !== tamanho) throw new Error(`Incomplete upload (${recebido} of ${tamanho} bytes)`);
+        if (conhecido && recebido !== tamanho) throw new Error(`Niekompletne wysyłanie (${recebido} z ${tamanho} bajtów)`);
         const partes = Math.max(idx, 1);
-        if (!recebido) throw new Error('Empty files are not sent to Telegram');
+        if (!recebido) throw new Error('Puste pliki nie są wysyłane do Telegrama');
         const arq = grande ? new Api.InputFileBig({ id: fileId, parts: partes, name: nome }) : new Api.InputFile({ id: fileId, parts: partes, name: nome, md5Checksum: '' });
         const ref2 = ref || null;
-        const msg = await tg.client.sendFile(ref2 ? tg._peerDe(ref2) : tg.peer, {
+        const msg = await tg.floodWait.run('messages.SendMedia', () => tg.client.sendFile(ref2 ? tg._peerDe(ref2) : tg.peer, {
           file: arq, caption: (caption || '').slice(0, 1000), forceDocument: true,
           attributes: [new Api.DocumentAttributeFilename({ fileName: nome })],
-        });
+        }), { isCancelled: () => cancelado });
         tg._msgCache.set((ref2 ? `${ref2.type}${ref2.id || ''}` : 'tdc') + ':' + msg.id, { msg, at: Date.now() });
         return cif ? { msgId: msg.id, size: recebido, cx: cif.iv } : { msgId: msg.id, size: recebido };
       },
@@ -318,7 +321,7 @@ class TelegramStorage {
   /** Decifra (se o arquivo foi enviado com criptografia) um trecho lido no byte 'offset'. */
   _abrir(part, offset, buf) {
     if (!part || typeof part !== 'object' || !part.cx) return buf;
-    if (!this.chave) throw Object.assign(new Error('This file is encrypted. Enter the encryption password in Options to open it.'), { code: 'EACCES' });
+    if (!this.chave) throw Object.assign(new Error('Ten plik jest zaszyfrowany. Wpisz hasło szyfrowania w Opcjach, aby go otworzyć.'), { code: 'EACCES' });
     return aplicarCTR(this.chave, part.cx, offset, buf);
   }
 
@@ -329,7 +332,7 @@ class TelegramStorage {
     const pre = ref ? `channel${ref.id}` : 'tdc';
     for (let i = 0; i < list.length; i += 100) {
       const slice = list.slice(i, i + 100);
-      await this.client.invoke(new Api.channels.DeleteMessages({ channel: canal, id: slice }));
+      await this.floodWait.run('channels.DeleteMessages', () => this.client.invoke(new Api.channels.DeleteMessages({ channel: canal, id: slice })));
       slice.forEach((id) => this._msgCache.delete(pre + ':' + id));
     }
   }
@@ -338,7 +341,7 @@ class TelegramStorage {
   async criarCanal(titulo) {
     const res = await this.client.invoke(new Api.channels.CreateChannel({
       title: String(titulo).slice(0, 128),
-      about: 'Tele2Drive folder. Whatever you send here shows up in the folder on your computer. #teledisco-pasta',
+      about: 'Folder Tele2Drive. Wszystko, co tutaj wyślesz, pojawi się w folderze na Twoim komputerze. #teledisco-pasta',
       broadcast: true,
     }));
     const ch = res.chats.find((c) => c instanceof Api.Channel);
@@ -351,13 +354,13 @@ class TelegramStorage {
 
   /** Encaminha mensagens (sem reenviar o arquivo). Retorna os novos ids na mesma ordem. */
   async encaminhar(deRef, ids, paraRef) {
-    const r = await this.client.forwardMessages(this._peerDe(paraRef), { messages: ids, fromPeer: deRef ? this._peerDe(deRef) : this.peer, dropAuthor: true, silent: true });
+    const r = await this.floodWait.run('messages.ForwardMessages', () => this.client.forwardMessages(this._peerDe(paraRef), { messages: ids, fromPeer: deRef ? this._peerDe(deRef) : this.peer, dropAuthor: true, silent: true }));
     return ids.map((_, i) => (r[i] && r[i].id) || null);
   }
 
   /** Para cada id, true se a mensagem ainda existe com arquivo. */
   async mensagensExistem(ref, ids) {
-    const msgs = await this.client.getMessages(this._peerDe(ref), { ids });
+    const msgs = await this.floodWait.run('messages.GetMessages', () => this.client.getMessages(this._peerDe(ref), { ids }));
     return ids.map((_, i) => !!(msgs[i] && msgs[i].media && !(msgs[i] instanceof Api.MessageEmpty)));
   }
 
@@ -414,12 +417,11 @@ class TelegramStorage {
     if (!fresh && c && Date.now() - c.at < 30 * 60 * 1000) return c.msg;
     const [msg] = await this.client.getMessages(this._peerDe(ref), { ids: [msgId] });
     if (!msg || !msg.media || !(msg.media.document || msg.media.photo)) {
-      throw Object.assign(new Error(`Message ${msgId} not found (was it deleted on Telegram?)`), { code: 'ENOENT' });
+      throw Object.assign(new Error(`Nie znaleziono wiadomości ${msgId} (czy została usunięta z Telegrama?)`), { code: 'ENOENT' });
     }
     this._msgCache.set(ck, { msg, at: Date.now() });
     return msg;
   }
-
   _localizacao(msg, part) {
     if (msg.media.document) {
       const doc = msg.media.document;
@@ -437,20 +439,20 @@ class TelegramStorage {
         const { dcId: dcDoc, loc } = this._localizacao(msg, part);
         const dcId = state.dcId || dcDoc;
         const sender = await this.client.getSender(dcId);
-        const r = await this.client.invokeWithSender(new Api.upload.GetFile({
+        const r = await this.floodWait.run('upload.GetFile', () => this.client.invokeWithSender(new Api.upload.GetFile({
           location: loc,
           offset: bigInt(offset),
           limit: CHUNK,
           precise: false,
           cdnSupported: false,
-        }), sender);
+        }), sender));
         return Buffer.from(r.bytes);
       } catch (e) {
+        if (e && (e.floodWaitLimit || e.cancelled)) throw e;
         const m = e.errorMessage || '';
         if (e.code === 'ENOENT') throw e;
         if (m.startsWith('FILE_REFERENCE')) { state.refRefresh = true; continue; }
         if (e.newDc || m.startsWith('FILE_MIGRATE')) { state.dcId = e.newDc; continue; }
-        if (e.seconds) { await new Promise((r) => setTimeout(r, Math.min(e.seconds, 30) * 1000)); continue; }
         if (attempt < 4) { await new Promise((r) => setTimeout(r, 500 * (attempt + 1))); continue; }
         throw e;
       }
@@ -593,15 +595,15 @@ class TelegramStorage {
   /** Mensagens Salvas + canais e grupos da conta (menos o canal do próprio TeleDisco). */
   async listarConversas() {
     const meuCanal = this.peer && this.peer.channelId ? this.peer.channelId.toString() : null;
-    const lista = [{ key: 'self', title: 'Saved Messages', kind: 'salvas', ref: { type: 'self' }, criador: true }];
+    const lista = [{ key: 'self', title: 'Zapisane wiadomości', kind: 'salvas', ref: { type: 'self' }, criador: true }];
     for await (const d of this.client.iterDialogs({ limit: 2000 })) {
       const e = d.entity;
       if (e instanceof Api.Channel) {
         if (e.left || e.id.toString() === meuCanal) continue;
-        lista.push({ key: 'c' + e.id, title: e.title || 'Untitled', kind: e.megagroup ? 'grupo' : 'canal', ref: { type: 'channel', id: e.id.toString(), hash: e.accessHash.toString() }, criador: !!e.creator, admin: !!e.adminRights, privado: !e.username });
+        lista.push({ key: 'c' + e.id, title: e.title || 'Bez nazwy', kind: e.megagroup ? 'grupo' : 'canal', ref: { type: 'channel', id: e.id.toString(), hash: e.accessHash.toString() }, criador: !!e.creator, admin: !!e.adminRights, privado: !e.username });
       } else if (e instanceof Api.Chat) {
         if (e.deactivated || e.left || e.migratedTo) continue;
-        lista.push({ key: 'g' + e.id, title: e.title || 'Untitled', kind: 'grupo', ref: { type: 'chat', id: e.id.toString() }, criador: !!e.creator, admin: !!e.adminRights, privado: true });
+        lista.push({ key: 'g' + e.id, title: e.title || 'Bez nazwy', kind: 'grupo', ref: { type: 'chat', id: e.id.toString() }, criador: !!e.creator, admin: !!e.adminRights, privado: true });
       }
     }
     return lista;
@@ -643,11 +645,11 @@ class TelegramStorage {
       return best;
     };
     // Read recent channel timeline first (avoids Telegram server-side search indexing lag after upload)
-    let best = achar(await this.client.getMessages(this.peer, { limit: 30 }));
-    if (!best) best = achar(await this.client.getMessages(this.peer, { limit: 30, search: INDEX_FILE_NAME }));
+    let best = achar(await this.floodWait.run('messages.GetHistory', () => this.client.getMessages(this.peer, { limit: 30 })));
+    if (!best) best = achar(await this.floodWait.run('messages.Search', () => this.client.getMessages(this.peer, { limit: 30, search: INDEX_FILE_NAME })));
     if (!best) return null;
     if (conhecido && best.id <= conhecido) return { msgId: best.id, igual: true };
-    const buf = await this.client.downloadMedia(best, {});
+    const buf = await this.floodWait.run('upload.GetFile(index)', () => this.client.downloadMedia(best, {}));
     const data = JSON.parse(Buffer.from(buf).toString('utf8'));
     return { msgId: best.id, data };
   }
@@ -673,7 +675,7 @@ function dataNome(msg) {
   return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`;
 }
 
-/** Nome, tamanho e tipo do arquivo de uma mensagem; null se não for arquivo (figurinha, voz, e GIF/vídeo redondo quando incluirCurtos=false). */
+/** Nome, tamanho e tipo do arquivo de uma mensagem; null se não for arquivo (figurinha, e voz/GIF/vídeo redondo quando incluirCurtos=false). */
 function infoMidia(msg, { incluirCurtos = false } = {}) {
   const m = msg.media;
   if (!m) return null;
@@ -689,10 +691,10 @@ function infoMidia(msg, { incluirCurtos = false } = {}) {
   const animated = at(Api.DocumentAttributeAnimated);
   if (!incluirCurtos && animated) return null;
   const audio = at(Api.DocumentAttributeAudio);
-  if (audio && audio.voice) return null;
+  if (!incluirCurtos && audio && audio.voice) return null;
   const video = at(Api.DocumentAttributeVideo);
   if (!incluirCurtos && video && video.roundMessage) return null;
-  const mime = doc.mimeType || '';
+  const mime = (doc.mimeType || '').split(';')[0].trim().toLowerCase();
   let name = at(Api.DocumentAttributeFilename)?.fileName;
   if (!name && audio && (audio.performer || audio.title)) name = [audio.performer, audio.title].filter(Boolean).join(' - ') + (EXT_MIME[mime] || '.mp3');
   if (!name) name = `${video ? 'video' : animated ? 'gif' : audio ? 'audio' : 'file'}_${dataNome(msg)}_${msg.id}${EXT_MIME[mime] || ''}`;
@@ -707,10 +709,10 @@ function infoMidia(msg, { incluirCurtos = false } = {}) {
 async function validarChave(apiId, apiHash) {
   const id = Number(String(apiId || '').trim());
   const hash = String(apiHash || '').trim().toLowerCase();
-  if (!Number.isInteger(id) || id <= 0) throw new Error('api_id must be a number.');
-  if (!/^[0-9a-f]{32}$/.test(hash)) throw new Error('api_hash must be 32 hexadecimal characters (0-9, a-f).');
+  if (!Number.isInteger(id) || id <= 0) throw new Error('api_id musi być liczbą.');
+  if (!/^[0-9a-f]{32}$/.test(hash)) throw new Error('api_hash musi składać się z 32 znaków szesnastkowych (0-9, a-f).');
   const c = new TelegramClient(new StringSession(''), id, hash, {
-    connectionRetries: 1, autoReconnect: false, deviceModel: 'Tele2Drive', appVersion: '0.11.1', systemVersion: 'Windows',
+    connectionRetries: 1, autoReconnect: false, deviceModel: 'Tele2Drive', appVersion: '0.11.3', systemVersion: 'Windows',
   });
   c.setLogLevel('error');
   try {
@@ -722,9 +724,9 @@ async function validarChave(apiId, apiHash) {
     return true;
   } catch (e) {
     const m = String((e && (e.errorMessage || e.message)) || e);
-    if (/API_ID/i.test(m)) throw new Error('Telegram refused this app key (API_ID_INVALID). Check api_id and api_hash at my.telegram.org.');
-    if (/FLOOD/i.test(m)) throw new Error('Telegram asked to wait a bit. Try again in a few minutes.');
-    throw new Error('Could not reach Telegram to check the key: ' + m);
+    if (/API_ID/i.test(m)) throw new Error('Telegram odrzucił klucz tej aplikacji (API_ID_INVALID). Sprawdź api_id i api_hash na stronie my.telegram.org.');
+    if (/FLOOD/i.test(m)) throw new Error('Telegram poprosił o chwilę cierpliwości. Spróbuj ponownie za kilka minut.');
+    throw new Error('Nie udało się połączyć z Telegramem, aby sprawdzić klucz: ' + m);
   } finally {
     try { await c.disconnect(); } catch (e) { /* nothing to do */ }
   }

@@ -1,0 +1,29 @@
+Xerife TeleDisco — Licencja użytkowania
+Copyright (c) 2026 Xerife Tech · youtube.com/@xerifetech
+
+Xerife TeleDisco jest BEZPŁATNY.
+
+Możesz:
+  • używać programu na dowolnej liczbie komputerów, w domu lub w pracy;
+  • udostępniać instalator lub wersję przenośną, bez modyfikowania plików,
+    pod warunkiem zachowania informacji o autorze „Criado por Xerife Tech”
+    (Stworzone przez Xerife Tech);
+  • analizować kod i kompilować własną kopię do użytku osobistego,
+    korzystając z własnego klucza aplikacji Telegrama (my.telegram.org).
+
+Nie możesz:
+  • sprzedawać Xerife TeleDisco, pobierać za niego opłat ani dołączać go
+    do płatnych pakietów;
+  • rozpowszechniać zmodyfikowanych wersji jako oryginalnego programu.
+
+Xerife TeleDisco nie jest powiązany z Telegramem. Pliki są przechowywane na
+koncie samego użytkownika, który odpowiada za ich przechowywanie i
+przestrzeganie warunków korzystania z Telegrama. Program jest udostępniany
+„w stanie, w jakim się znajduje”, bez jakichkolwiek gwarancji:
+autor nie ponosi odpowiedzialności za szkody ani utratę danych. Niezastąpione
+pliki przechowuj w kopiach zapasowych w więcej niż jednym miejscu.
+
+Komponenty zewnętrzne (objęte własnymi licencjami):
+  • rclone — MIT (vendor/LICENSE-rclone.txt)
+  • WinFsp — GPLv3 z wyjątkiem FLOSS (vendor/LICENSE-winfsp.txt)
+  • GramJS — MIT · Electron — MIT

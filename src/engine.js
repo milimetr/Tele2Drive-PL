@@ -6,7 +6,11 @@ const crypto = require('crypto');
 const { IndexStore } = require('./index-store');
 const { TelegramStorage } = require('./telegram');
 const { DriveServer } = require('./webdav');
-const { Mounter, winfspInstalled, freeLetters, limparCacheAntigo } = require('./mount');
+const mac = process.platform === 'darwin';
+const linux = process.platform === 'linux';
+const pasta = mac || linux;
+const { Mounter, winfspInstalled, freeLetters, limparCacheAntigo, DEFAULT_MOUNT } = require(mac ? './mount-mac' : linux ? './mount-linux' : './mount');
+const { cleanDriveName } = require('./mount');
 const { lerChaveEmbutida } = require('./chave-api');
 const QRCode = require('qrcode');
 const { importarConversas, mesclarIndices, migrarCategorias, reconciliarMensagensPrincipal } = require('./sync');
@@ -48,13 +52,22 @@ class Engine {
     this.index = new IndexStore(path.join(dataDir, 'indice.json'));
     this.server = null;
     this.mounter = new Mounter({ rclonePath, cacheDir: path.join(this._pastaCache(), 'cache'), log: this.log });
-    this.mounter.onUnexpectedExit = () => { this.miniaturas.parar(); this.log('The drive was unmounted unexpectedly.'); this._emit(); };
-    this.miniaturas = new Miniaturas({ dir: dataDir, index: this.index, letra: () => (this.mounter.mode === 'rclone' ? this.mounter.letter : null), log: this.log, onChange: () => this._emit() });
+    this.mounter.onUnexpectedExit = () => { this.miniaturas.parar(); this._pararFilaRclone(); this.log('Dysk został nieoczekiwanie odmontowany.'); this._emit(); };
+    this.miniaturas = new Miniaturas({
+      dir: dataDir,
+      index: this.index,
+      letra: () => (!pasta && this.mounter.mode === 'rclone' ? this.mounter.letter : null),
+      raiz: () => (pasta && (this.mounter.mode === 'rclone' || this.mounter.mode === 'nfs') ? (this.mounter.mountPoint || this.mounter.letter) : null),
+      log: this.log,
+      onChange: () => this._emit(),
+    });
     this.user = null;
     // reconectando | desconectado | aguardando-qr | aguardando-codigo | aguardando-senha | conectado | montado
     this.status = this.config.session && this._api() ? 'reconectando' : 'desconectado';
     this._backupTimer = null;
     this._backingUp = false;
+    this._filaRclone = [];
+    this._filaTimer = null;
     this.index.onChange = () => { this._scheduleBackup(); this._emit(); };
     this.pastas = new Pastas(this);
   }
@@ -78,8 +91,11 @@ class Engine {
       phone: this._phone || '',
       qr: this.qr,
       channel: this.config.channel ? { title: this.config.channel.title } : null,
-      mounted: this.mounter.letter ? { letter: this.mounter.letter, mode: this.mounter.mode } : null,
+      mounted: this.mounter.letter ? { letter: this.mounter.letter, mode: this.mounter.mode, path: this.mounter.mountPoint || null } : null,
       letter: this.config.letter || 'T',
+      platform: process.platform,
+      mountPoint: this.config.mountPoint || (pasta ? DEFAULT_MOUNT : null),
+      driveName: cleanDriveName(this.config.driveName),
       cacheSizeGB: this.config.cacheSizeGB || 10,
       modoEnvio: this.config.modoEnvio === 'cache' ? 'cache' : 'direto',
       pastaCache: this._pastaCache(),
@@ -105,7 +121,87 @@ class Engine {
   _atividadeVisivel() {
     if (!this.server) return [];
     const mini = this.miniaturas.atual ? this.miniaturas.atual.split('/').pop() : null;
-    return [...this.server.active.values()].filter((a) => a.type !== 'baixando' || (a.name !== mini && a.done >= 8 * 1024 * 1024));
+    const lista = [...this.server.active.values()]
+      .filter((a) => a.type !== 'baixando' || (a.name !== mini && a.done >= 8 * 1024 * 1024))
+      // plain objects only: the renderer gets this over IPC and a function would break the clone
+      .map((a) => ({ id: a.id, type: a.type, name: a.name, done: a.done, total: a.total, cancelavel: typeof a.cancelar === 'function' }));
+    // Cache mode: files rclone still holds in its disk cache (waiting for write-back or retrying).
+    // The one being uploaded right now is already in server.active above, so skip it here.
+    const emVoo = new Set([...this.server.active.values()].filter((a) => a.type === 'enviando' && a.path).map((a) => a.path));
+    for (const q of this._filaRclone || []) {
+      if (q.uploading || emVoo.has('/' + q.name)) continue;
+      lista.push({ id: `rc:${q.name}`, type: 'enviando', name: q.name, done: 0, total: q.size, cancelavel: true });
+    }
+    // Uploads that failed: stay visible with the error until dismissed or copied again.
+    if (typeof this.server.falhasLista === 'function') {
+      for (const f of this.server.falhasLista()) {
+        lista.push({ id: `falha:${f.id}`, type: 'falhou', name: f.name, done: f.done, total: f.total, error: f.error, cancelavel: false, descartavel: true });
+      }
+    }
+    return lista;
+  }
+
+  /** Removes a failed upload entry from the Transfers card. */
+  descartarFalha(id) {
+    const fid = String(id || '').replace(/^falha:/, '');
+    const ok = !!(this.server && typeof this.server.descartarFalha === 'function' && this.server.descartarFalha(fid));
+    this._emit();
+    return ok;
+  }
+
+  /** Cancels an upload shown in the Transfers card (direct upload, or a file queued in rclone's cache). */
+  async cancelarTransferencia(id) {
+    if (typeof id === 'string' && id.startsWith('rc:')) return this._cancelarNaFilaRclone(id.slice(3));
+    const t = this.server && this.server.active.get(id);
+    if (!t || typeof t.cancelar !== 'function') return false;
+    t.cancelar();
+    // Cache mode: the PUT in flight comes from rclone's write-back. Aborting it alone would only make
+    // rclone retry, so drop the cached file too; one click cancels the upload for good.
+    if (this.config.modoEnvio === 'cache' && this.mounter.rc && t.path) {
+      try {
+        await this.mounter.cancelarPendente(t.path.replace(/^\//, ''));
+        this.log('Wysyłanie anulowane:', t.path);
+      } catch (e) { this.log('Nie udało się anulować wysyłania', t.path, '-', e.message); }
+      setTimeout(() => { this._atualizarFilaRclone(); }, 300);
+    }
+    return true;
+  }
+
+  /** Cache mode: abort an in-flight PUT for this path, then drop the file from the rclone cache. */
+  async _cancelarNaFilaRclone(nome) {
+    if (this.server) {
+      for (const t of this.server.active.values()) {
+        if (t.type === 'enviando' && t.path === '/' + nome && typeof t.cancelar === 'function') t.cancelar();
+      }
+    }
+    try {
+      await this.mounter.cancelarPendente(nome);
+    } catch (e) {
+      this.log('Nie udało się anulować wysyłania', nome, '-', e.message);
+      return false;
+    }
+    this.log('Wysyłanie anulowane:', nome);
+    setTimeout(() => { this._atualizarFilaRclone(); }, 300);
+    return true;
+  }
+
+  async _atualizarFilaRclone() {
+    if (!this.mounter.rc) { this._filaRclone = []; return; }
+    try { this._filaRclone = await this.mounter.filaRclone(); } catch { this._filaRclone = []; }
+    this._emit();
+  }
+
+  _iniciarFilaRclone() {
+    this._pararFilaRclone();
+    if (!this.mounter.rc) return;
+    this._atualizarFilaRclone();
+    this._filaTimer = setInterval(() => { this._atualizarFilaRclone(); }, 2000);
+    if (this._filaTimer.unref) this._filaTimer.unref();
+  }
+
+  _pararFilaRclone() {
+    if (this._filaTimer) { clearInterval(this._filaTimer); this._filaTimer = null; }
+    this._filaRclone = [];
   }
 
   _newClient(session) {
@@ -143,7 +239,7 @@ class Engine {
 
   /** Liga a criptografia dos próximos envios. 1ª vez cria a chave; depois só confere a senha. */
   async ligarCifra(senha) {
-    if (!this.tg) throw new Error('Sign in to Telegram first.');
+    if (!this.tg) throw new Error('Najpierw zaloguj się do Telegrama.');
     await this.buscarMudancas().catch(() => {}); // outro PC pode já ter criado a chave
     let k;
     if (this.index.meta.cifra && this.tg.chave && !senha) k = this.tg.chave; // já desbloqueada neste PC
@@ -153,12 +249,12 @@ class Engine {
       k = r.chave;
       this.index.meta.cifra = r.cofre;
       this.index.changed();
-      this.log('Encryption key created. Keep the password: without it nobody can open the encrypted files.');
+      this.log('Utworzono klucz szyfrowania. Zachowaj hasło — bez niego nikt nie będzie mógł otworzyć zaszyfrowanych plików.');
     }
     this._guardarChave(k);
     this.config.cifrar = true;
     this.saveConfig(this.config);
-    this.log('Encryption on: the next uploaded files are encrypted.');
+    this.log('Szyfrowanie włączone: kolejne wysyłane pliki będą szyfrowane.');
     this._emit();
     return this._cifraInfo();
   }
@@ -166,29 +262,29 @@ class Engine {
   desligarCifra() {
     this.config.cifrar = false;
     this.saveConfig(this.config);
-    this.log('Encryption off for the next uploads (files already encrypted still open).');
+    this.log('Szyfrowanie wyłączone dla kolejnych wysyłanych plików (pliki już zaszyfrowane nadal można otwierać).');
     this._emit();
     return this._cifraInfo();
   }
 
   /** Outro computador: digita a senha para abrir os arquivos cifrados. */
   desbloquearCifra(senha) {
-    if (!this.index.meta.cifra) throw new Error('No encrypted files in this account.');
+    if (!this.index.meta.cifra) throw new Error('Na tym koncie nie ma zaszyfrowanych plików.');
     this._guardarChave(cifra.abrirCofre(this.index.meta.cifra, senha));
     this.saveConfig(this.config);
-    this.log('Encryption password accepted: the encrypted files open on this computer now.');
+    this.log('Hasło szyfrowania zaakceptowane: zaszyfrowane pliki można teraz otwierać na tym komputerze.');
     this._emit();
     return this._cifraInfo();
   }
 
   trocarSenhaCifra(atual, nova) {
-    if (!this.index.meta.cifra) throw new Error('Encryption is not turned on yet.');
+    if (!this.index.meta.cifra) throw new Error('Szyfrowanie nie zostało jeszcze włączone.');
     const k = cifra.abrirCofre(this.index.meta.cifra, atual);
     this.index.meta.cifra = cifra.embrulhar(k, nova);
     this.index.changed();
     this._guardarChave(k);
     this.saveConfig(this.config);
-    this.log('Encryption password changed.');
+    this.log('Zmieniono hasło szyfrowania.');
     this._emit();
     return this._cifraInfo();
   }
@@ -213,8 +309,8 @@ class Engine {
   async setApiKey(apiId, apiHash) {
     const id = String(apiId || '').trim();
     const hash = String(apiHash || '').trim().toLowerCase();
-    if (!/^\d{5,12}$/.test(id)) throw new Error('api_id must be 5 to 12 digits.');
-    if (!/^[0-9a-f]{32}$/.test(hash)) throw new Error('api_hash must be 32 hexadecimal characters (0-9, a-f).');
+    if (!/^\d{5,12}$/.test(id)) throw new Error('api_id musi składać się z 5–12 cyfr.');
+    if (!/^[0-9a-f]{32}$/.test(hash)) throw new Error('api_hash musi składać się z 32 znaków szesnastkowych (0–9, a–f).');
     const mudou = String(this.config.apiId || '') !== id || String(this.config.apiHash || '') !== hash;
     this.config.apiId = id;
     this.config.apiHash = hash;
@@ -281,8 +377,8 @@ class Engine {
    * até conseguir. Só pede login de novo se o Telegram disser que a sessão foi encerrada.
    */
   async resume() {
-    if (!this._api() || !this.config.session) { this.log(`No saved login (key: ${this._api() ? 'ok' : 'missing'}, session: ${this.config.session ? 'ok' : 'empty'}). Showing login.`); this.status = 'desconectado'; this._emit(); return false; }
-    this.log('Signing in with the saved login...');
+    if (!this._api() || !this.config.session) { this.log(`Brak zapisanego logowania (klucz: ${this._api() ? 'ok' : 'brak'}, sesja: ${this.config.session ? 'ok' : 'pusta'}). Wyświetlanie ekranu logowania.`); this.status = 'desconectado'; this._emit(); return false; }
+    this.log('Logowanie przy użyciu zapisanych danych...');
     this.status = 'reconectando';
     this._emit();
     for (let t = 0; this.status === 'reconectando'; t++) {
@@ -291,7 +387,7 @@ class Engine {
         await comTempo(this.tg.connect(), 25000);
         const r = await comTempo(this.tg.sessaoValida(), 25000);
         if (r === false) {
-          this.log('Telegram ended this session (removed under Devices?). Sign in again.');
+          this.log('Telegram zakończył tę sesję (czy została usunięta w sekcji Urządzenia?). Zaloguj się ponownie.');
           this.config.session = ''; this.saveConfig(this.config);
           this.status = 'desconectado'; this._emit();
           return false;
@@ -303,7 +399,7 @@ class Engine {
         if (this.status !== 'reconectando') return false;
         const seg = Math.min(5 * (t + 1), 30);
         this._semRede = true;
-        this.log(`No connection to Telegram (${e.errorMessage || e.message}). Retrying in ${seg}s...`);
+        this.log(`Brak połączenia z Telegramem (${e.errorMessage || e.message}). Ponawianie próby za ${seg}s...`);
         this._emit();
         await new Promise((res) => { this._acordar = res; setTimeout(res, seg * 1000); });
       } finally { this._semRede = this.status === 'reconectando' && this._semRede; }
@@ -327,7 +423,7 @@ class Engine {
     await this.tg.connect();
     const r = await this.tg.sendCode(phone);
     this.status = 'aguardando-codigo';
-    this.log('Code sent to', phone, r.viaApp ? '(in the Telegram app)' : '(by SMS)');
+    this.log('Kod wysłano na numer', phone, r.viaApp ? '(w aplikacji Telegram)' : '(SMS-em)');
     this._emit();
     return r;
   }
@@ -350,15 +446,15 @@ class Engine {
     this.config.session = this.tg.sessionString();
     // com tempo limite: se o Telegram não responder (ex.: app fechado à força há pouco), tenta de novo
     this.user = await comTempo(this.tg.me(), 30000);
-    this.log('Signed in as', this.user.name || this.user.phone);
+    this.log('Zalogowano jako', this.user.name || this.user.phone);
     const ch = await comTempo(this.tg.ensureChannel(this.config.channel), 60000);
-    if (ch.created) this.log('Private channel created:', ch.title);
-    else this.log('Using channel:', ch.title || this.config.channel?.title);
+    if (ch.created) this.log('Utworzono kanał prywatny:', ch.title);
+    else this.log('Używany kanał:', ch.title || this.config.channel?.title);
     this.config.channel = { id: ch.id, hash: ch.hash, title: ch.title || this.config.channel?.title || 'Tele2Drive' };
     this.saveConfig(this.config);
     await this._loadIndex(ch.created);
     this._carregarChave();
-    if (this.index.meta.cifra && !this.tg.chave) this.log('This account has encrypted files: enter the password in Options > Encryption to open them on this computer.');
+    if (this.index.meta.cifra && !this.tg.chave) this.log('To konto zawiera zaszyfrowane pliki. Aby otworzyć je na tym komputerze, wpisz hasło w Opcje > Szyfrowanie.');
     this.status = 'conectado';
     await this._startServer();
     this._iniciarTimers();
@@ -378,12 +474,12 @@ class Engine {
           this._gravarBase(remoto.data);
           this.config.lastBackupMsgId = remoto.msgId;
           this.saveConfig(this.config);
-          this.log(`Index restored from Telegram (${this.index.stats().files} files).`);
+          this.log(`Przywrócono indeks z Telegrama (${this.index.stats().files} plików).`);
         } else this._aplicarRemoto(remoto);
       }
-    } catch (e) { this.log('Could not read the index from the channel:', e.message); }
+    } catch (e) { this.log('Nie udało się odczytać indeksu z kanału:', e.message); }
     migrarCategorias(this.index, this.log);
-    this.log(`Index: ${this.index.stats().files} files, ${this.index.stats().dirs} folders.`);
+    this.log(`Indeks: ${this.index.stats().files} plików, ${this.index.stats().dirs} folderów.`);
   }
 
   // ---------- Vários computadores: o índice no canal é mesclado com o local ----------
@@ -409,7 +505,7 @@ class Engine {
     if (prevParts.length) this.apagarOrfas(prevParts).catch(() => {});
     this._carregarChave();
     const depois = this.index.stats().files;
-    this.log(`Changes from another computer applied (${depois - antes >= 0 ? '+' : ''}${depois - antes} files).`);
+    this.log(`Zastosowano zmiany z innego komputera (${depois - antes >= 0 ? '+' : ''}${depois - antes} plików).`);
     this._emit();
   }
 
@@ -445,7 +541,7 @@ class Engine {
   }
 
   async listarConversas() {
-    if (!this.tg) throw new Error('Sign in to Telegram first.');
+    if (!this.tg) throw new Error('Najpierw zaloguj się do Telegrama.');
     const pastaIds = new Set(Object.values(this.index.meta.pastas || {}).map((e) => String(e.ref.id)));
     const lista = (await this.tg.listarConversas()).filter((c) => !(c.ref.type === 'channel' && (pastaIds.has(String(c.ref.id)) || (c.kind === 'canal' && c.criador && c.privado))));
     const salvas = this.index.meta.sync?.chats;
@@ -497,11 +593,11 @@ class Engine {
     if (this._sync) return this._sync;
     this._sync = (async () => {
       try {
-        await this.buscarMudancas().catch((e) => this.log('Could not check for changes:', e.message));
-        await this.cicloPastas(true).catch((e) => this.log('Folders:', e.errorMessage || e.message));
+        await this.buscarMudancas().catch((e) => this.log('Nie udało się sprawdzić zmian:', e.message));
+        await this.cicloPastas(true).catch((e) => this.log('Foldery:', e.errorMessage || e.message));
         const chats = Object.values(this.index.meta.sync?.chats || {}).filter((c) => c.on);
         if (!chats.length) { this.index.meta.sync = this.index.meta.sync || {}; this.index.meta.sync.ultimo = Date.now(); this.index.changed(); return 0; }
-        this.log(`Sincronizando ${chats.length} conversa(s)...`);
+        this.log(`Synchronizowanie ${chats.length} rozmów...`);
         this._emit();
         const n = await importarConversas(this.tg, this.index, chats, {
           log: this.log,
@@ -510,10 +606,10 @@ class Engine {
         });
         this.index.meta.sync.ultimo = Date.now();
         this.index.changed();
-        this.log(`Sync finished: ${n} new file(s) in the drive (Telegram folder).`);
+        this.log(`Synchronizacja zakończona: ${n} nowych plików na dysku (folder Telegrama).`);
         return n;
       } catch (e) {
-        this.log('Sync failed:', e.errorMessage || e.message);
+        this.log('Synchronizacja nie powiodła się:', e.errorMessage || e.message);
         throw e;
       } finally { this._sync = null; this._syncProg = null; this._emit(); }
     })();
@@ -523,7 +619,7 @@ class Engine {
   _iniciarTimers() {
     this._pararTimers();
     this._parando = false;
-    this._tBusca = setInterval(() => { if (!this._sync) this.buscarMudancas().catch((e) => this.log('Change check failed:', e.message)); }, 60 * 1000);
+    this._tBusca = setInterval(() => { if (!this._sync) this.buscarMudancas().catch((e) => this.log('Nie udało się sprawdzić zmian:', e.message)); }, 60 * 1000);
     // sincronização automática: a cada X minutos ou todo dia num horário (Sincronizar > agenda)
     this._inicioTimers = Date.now();
     const auto = () => {
@@ -534,7 +630,7 @@ class Engine {
     };
     this._tSync = setInterval(auto, 30 * 1000);
     this._tSync1 = setTimeout(auto, 21 * 1000);
-    const pastas = () => { if (!this._sync) this.cicloPastas(false).catch((e) => this.log('Folders:', e.errorMessage || e.message)); };
+    const pastas = () => { if (!this._sync) this.cicloPastas(false).catch((e) => this.log('Foldery:', e.errorMessage || e.message)); };
     this._tPastas = setInterval(pastas, 2 * 60 * 1000);
     this._tPastas1 = setTimeout(pastas, 10 * 1000);
   }
@@ -570,7 +666,7 @@ class Engine {
 
   reativarPasta(chave) {
     const e = this.pastas.reativar(chave);
-    this.log(`Folder ${e.path} back in the drive (channel "${e.title}").`);
+    this.log(`Folder  ${e.path} ponownie dostępny na dysku (kanał "${e.title}").`);
     this.cicloPastas(false).catch(() => {});
     return this._syncInfo();
   }
@@ -592,24 +688,33 @@ class Engine {
       ganchos: { chaveCifra: () => (this.config.cifrar && this.tg && this.tg.chave) || null, podeAbrirCifrado: () => !!(this.tg && this.tg.chave), canalPara: (p) => pa.canalPara(p), aoCriarPasta: (p) => pa.aoCriarPasta(p), aoMover: (a, b, c) => pa.aoMover(a, b, c), antesDeApagar: (p) => pa.antesDeApagar(p), aoListar: (arqs) => { if (this.tg) this.tg.preaquecer(arqs); this.miniaturas.priorizar(arqs); } },
     });
     await this.server.listen(0);
-    this.log('Local server ready on port', this.server.port);
+    this.log('Serwer lokalny gotowy na porcie', this.server.port);
   }
 
   async mount(letter) {
-    if (!this.server) throw new Error('Sign in to Telegram first.');
+    if (!this.server) throw new Error('Najpierw zaloguj się do Telegrama.');
     if (this.mounter.letter) return this.state();
-    if (letter) { this.config.letter = letter; this.saveConfig(this.config); }
-    else {
-      // automático: usa a letra salva (padrão T) ou a primeira livre a partir do fim
-      const livres = await freeLetters();
-      const pref = this.config.letter || 'T';
-      if (!livres.includes(pref) && livres.length) { this.config.letter = livres.includes('T') ? 'T' : livres[livres.length - 1]; this.saveConfig(this.config); }
+    let r;
+    if (pasta) {
+      const alvo = letter || this.config.mountPoint || DEFAULT_MOUNT;
+      this.config.mountPoint = alvo;
+      this.saveConfig(this.config);
+      r = await this.mounter.mount({ mountPoint: alvo, port: this.server.port, token: this.token, label: cleanDriveName(this.config.driveName), cacheSizeGB: this.config.cacheSizeGB, comCache: this.config.modoEnvio === 'cache' });
+    } else {
+      if (letter) { this.config.letter = letter; this.saveConfig(this.config); }
+      else {
+        // automático: usa a letra salva (padrão T) ou a primeira livre a partir do fim
+        const livres = await freeLetters();
+        const pref = this.config.letter || 'T';
+        if (!livres.includes(pref) && livres.length) { this.config.letter = livres.includes('T') ? 'T' : livres[livres.length - 1]; this.saveConfig(this.config); }
+      }
+      r = await this.mounter.mount({ letter: this.config.letter || 'T', port: this.server.port, token: this.token, label: cleanDriveName(this.config.driveName), cacheSizeGB: this.config.cacheSizeGB, comCache: this.config.modoEnvio === 'cache' });
     }
-    const r = await this.mounter.mount({ letter: this.config.letter || 'T', port: this.server.port, token: this.token, label: 'Tele2Drive', cacheSizeGB: this.config.cacheSizeGB, comCache: this.config.modoEnvio === 'cache' });
     this.status = 'montado';
-    if (r.mode === 'rclone' && this.config.miniaturas !== false) this.miniaturas.iniciar();
-    this._limparDisco(r.mode === 'rclone' && this.config.modoEnvio === 'cache');
-    this.log(`Drive ${r.letter}: mounted (${r.mode === 'rclone' ? 'full mode' : 'native mode'}).`);
+    if ((r.mode === 'rclone' || r.mode === 'nfs') && this.config.miniaturas !== false) this.miniaturas.iniciar();
+    this._iniciarFilaRclone();
+    this._limparDisco((r.mode === 'rclone' || r.mode === 'nfs') && this.config.modoEnvio === 'cache');
+    this.log(pasta ? `Wolumin zamontowany w ${r.mountPoint} (${r.mode}).` : `Dysk ${r.letter}: został zamontowany (${r.mode === 'rclone' ? 'tryb pełny' : 'tryb natywny'}).`);
     this._emit();
     return this.state();
   }
@@ -626,25 +731,27 @@ class Engine {
         for (const p of ps) { const st = await fs.promises.stat(path.join(d, p)).catch(() => null); if (st && st.mtimeMs > maior) { maior = st.mtimeMs; manter = p; } }
       }
       const dirs = new Set([path.join(this.mounter.cacheDir), path.join(this.dataDir, 'cache')]);
-      let total = { apagados: 0, bytes: 0, mantidas: 0 };
-      for (const d of dirs) { const r = await limparCacheAntigo(d, manter); total.apagados += r.apagados; total.bytes += r.bytes; total.mantidas += r.mantidas; }
-      if (total.apagados) this.log(`Disk space freed: ${(total.bytes / 1073741824).toFixed(1)} GB of old cache deleted.`);
-      if (total.mantidas) this.log(`${total.mantidas} old cache folder(s) have unfinished uploads; kept on disk.`);
+      let total = { apagados: 0, bytes: 0, mantidas: 0, incertas: 0 };
+      for (const d of dirs) { const r = await limparCacheAntigo(d, manter); total.apagados += r.apagados; total.bytes += r.bytes; total.mantidas += r.mantidas; total.incertas += r.incertas || 0; }
+      if (total.apagados) this.log(`Zwolniono miejsce na dysku: usunięto: ${(total.bytes / 1073741824).toFixed(1)} GB starej pamięci podręcznej.`);
+      if (total.mantidas) this.log(`${total.mantidas} stary folder pamięci podręcznej zawiera niedokończone wysyłanie plików — pozostawiono je na dysku.`);
+      if (total.incertas) this.log(`${total.incertas} starych folderów pamięci podręcznej nie udało się bezpiecznie zweryfikować — pozostawiono je na dysku.`);
       await fs.promises.rm(path.join(this.dataDir, 'temp'), { recursive: true, force: true }).catch(() => {});
-    } catch (e) { this.log('Could not clean the old cache:', e.message); }
+    } catch (e) { this.log('Nie udało się wyczyścić starej pamięci podręcznej:', e.message); }
   }
 
   async unmount() {
     this.miniaturas.parar();
+    this._pararFilaRclone();
     await this.mounter.unmount();
     if (this.status === 'montado') this.status = 'conectado';
-    this.log('Drive unmounted.');
+    this.log('Dysk został odmontowany.');
     this._emit();
   }
 
   async limparPrevias() {
     if (this.tg && this.tg.previas) await this.tg.previas.limpar();
-    this.log('Read cache cleared.');
+    this.log('Pamięć podręczna została wyczyszczona.');
     this._emit();
   }
 
@@ -653,8 +760,18 @@ class Engine {
     this.config.miniaturas = !!ligado;
     this.saveConfig(this.config);
     if (!ligado) this.miniaturas.parar();
-    else if (this.mounter.mode === 'rclone') this.miniaturas.iniciar(2000);
+    else if (this.mounter.mode === 'rclone' || this.mounter.mode === 'nfs') this.miniaturas.iniciar(2000);
     this._emit();
+  }
+
+  /** Sets the drive's name in File Explorer. Returns true if the drive must be remounted. */
+  setDriveName(name) {
+    const novo = cleanDriveName(name);
+    if (cleanDriveName(this.config.driveName) === novo) return false;
+    this.config.driveName = novo;
+    this.saveConfig(this.config);
+    this._emit();
+    return !!this.mounter.letter && this.mounter.mode === 'rclone';
   }
 
   setCacheSize(gb) {
@@ -707,7 +824,7 @@ class Engine {
 
   _scheduleBackup() {
     clearTimeout(this._backupTimer);
-    this._backupTimer = setTimeout(() => this.backupNow().catch((e) => this.log('Index backup failed:', e.message)), 30000);
+    this._backupTimer = setTimeout(() => this.backupNow().catch((e) => this.log('Nie udało się utworzyć kopii zapasowej indeksu:', e.message)), 30000);
   }
 
   backupNow() {
@@ -718,7 +835,7 @@ class Engine {
       try {
         const remoto = await this.tg.findLatestIndex(this.config.lastBackupMsgId);
         if (remoto && !remoto.igual) this._aplicarRemoto(remoto);
-      } catch (e) { this.log('Could not check the channel index:', e.message); }
+      } catch (e) { this.log('Nie udało się sprawdzić indeksu kanału:', e.message); }
       const old = this.config.lastBackupMsgId;
       const json = this.index.toJSON();
       const id = await this.tg.backupIndex(json);
@@ -727,7 +844,7 @@ class Engine {
       this.saveConfig(this.config);
       this._gravarBase(json);
       if (old && old !== id) await this.tg.deleteMessages([old]).catch(() => {});
-      this.log('Index saved to Telegram (rev', this.index.rev + ').');
+      this.log('Zapisano indeks w Telegramie (wersja', this.index.rev + ').');
     }).finally(() => { this._backingUp = false; });
   }
 

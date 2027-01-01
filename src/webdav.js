@@ -18,6 +18,14 @@ const hrefOf = (p, isDir) => {
 
 const MIME = { '.txt': 'text/plain', '.html': 'text/html', '.json': 'application/json', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp', '.mp4': 'video/mp4', '.mkv': 'video/x-matroska', '.mp3': 'audio/mpeg', '.pdf': 'application/pdf', '.zip': 'application/zip' };
 
+const MAC_JUNK = new Set(['.DS_Store', '.localized', '.Spotlight-V100', '.Trashes', '.fseventsd', '.TemporaryItems', '.DocumentRevisions-V100', '.apdisk']);
+const ehMacMuell = (p) => {
+  const b = baseOf(p);
+  return MAC_JUNK.has(b) || b.startsWith('._');
+};
+const JUNK_DATEI_MAX = 256 * 1024;
+const JUNK_SUMME_MAX = 1024 * 1024;
+
 const tagParte = (x) => (x.chat ? `${x.chat.type[0]}${x.chat.id || ''}.${x.msgId}` : x.msgId);
 
 class DriveServer {
@@ -27,18 +35,26 @@ class DriveServer {
    * @param {object} o.storage  backend com uploadFile/readRange/deleteMessages
    * @param {string} [o.tmpDir] (não usado: o envio é direto, sem arquivo temporário)
    * @param {string} [o.token]  token Bearer exigido (rclone envia)
+   * @param {number} [o.partSize] tamanho máximo de cada parte (padrão PART_SIZE; usado nos testes)
    */
-  constructor({ index, storage, tmpDir, token, log, onActivity, ganchos }) {
+  constructor({ index, storage, tmpDir, token, log, onActivity, ganchos, partSize }) {
     this.index = index;
     this.ganchos = ganchos || {}; // canalPara, aoCriarPasta, aoMover, antesDeApagar (pastas = canais)
     this.storage = storage;
     this.token = token || null;
     this.log = log || (() => {});
     this.onActivity = onActivity || (() => {});
+    this.partSize = Math.max(1, Number(partSize) || PART_SIZE);
     this.server = null;
     this.port = 0;
     this.carenciaApagar = 2 * 60 * 1000; // versão antiga de um arquivo substituído: apaga depois de 2 min
     this.active = new Map(); // id -> {type, name, done, total}
+    this.falhas = new Map(); // id -> {id, name, total, done, error, at} (uploads that failed, shown in Transfers)
+    // Direct mode: after the user cancels from the app, rclone retries the same PUT. Remember the
+    // path briefly so the retry is refused (403, not retried) instead of quietly uploading the file.
+    this.cancelados = new Map(); // path -> expiry (ms)
+    this.carenciaCancelado = 20000;
+    this._junk = new Map(); // macOS helper files stay local and never go to Telegram
   }
 
   listen(port = 0) {
@@ -52,14 +68,55 @@ class DriveServer {
     });
   }
 
-  close() { return new Promise((r) => (this.server ? this.server.close(() => r()) : r())); }
+  close() {
+    return new Promise((resolve) => {
+      const s = this.server;
+      if (!s) return resolve();
+      this.server = null;
+      let done = false;
+      const fim = () => { if (!done) { done = true; clearTimeout(t); resolve(); } };
+      // A client that gave up mid-upload can leave a half-open socket behind; never let that
+      // block quitting the app (or a test) forever.
+      const t = setTimeout(() => { try { if (typeof s.closeAllConnections === 'function') s.closeAllConnections(); } catch {} fim(); }, 1500);
+      try { if (typeof s.closeIdleConnections === 'function') s.closeIdleConnections(); } catch {}
+      try { s.close(fim); } catch { fim(); }
+    });
+  }
 
   _fail(res, e) {
+    if (e && e.cancelado) {
+      // Cancelled by the user (Transfers card) or by the client dropping the connection: the socket
+      // is usually already gone, so there is nothing to answer.
+      if (!res.destroyed && !res.writableEnded) { try { res.writeHead(499, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Wysyłanie anulowane'); } catch { /* socket gone */ } }
+      return;
+    }
     const map = { ENOENT: 404, EEXIST: 412, EISDIR: 405, ENOTDIR: 409, EPERM: 403, EACCES: 403, EINVAL: 400 };
     const code = map[e.code] || 500;
-    if (code === 500) this.log('Error:', e.stack || e.message);
+    if (code === 500) this.log('Błąd:', e.stack || e.message);
+    if (res.destroyed || res.writableEnded) return;
     if (!res.headersSent) { res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8' }); }
     res.end(String(e.message || e));
+  }
+
+  /** Keeps a failed upload visible in the Transfers card until the user dismisses it or copies the file again. */
+  _registrarFalha(p, total, done, error) {
+    const name = baseOf(p);
+    const id = crypto.randomBytes(4).toString('hex');
+    this.falhas.set(id, { id, name, total: total || 0, done: done || 0, error: String(error || 'Nie udało się wysłać pliku').slice(0, 300), at: Date.now() });
+    while (this.falhas.size > 20) this.falhas.delete(this.falhas.keys().next().value);
+    this.onActivity();
+  }
+
+  falhasLista() {
+    const limite = Date.now() - 24 * 60 * 60 * 1000;
+    for (const [id, f] of this.falhas) if (f.at < limite) this.falhas.delete(id);
+    return [...this.falhas.values()].sort((a, b) => b.at - a.at);
+  }
+
+  descartarFalha(id) {
+    const ok = this.falhas.delete(id);
+    if (ok) this.onActivity();
+    return ok;
   }
 
   _track(type, name, total) {
@@ -84,6 +141,7 @@ class DriveServer {
       if (auth !== `Bearer ${this.token}`) { res.writeHead(401, { 'WWW-Authenticate': 'Bearer' }); return res.end(); }
     }
     const p = this._pathOf(req);
+    if (process.platform === 'darwin' && ehMacMuell(p)) return this._handleJunk(req, res, p);
     res.setHeader('DAV', '1,2');
     res.setHeader('MS-Author-Via', 'DAV');
     switch (req.method) {
@@ -127,6 +185,53 @@ class DriveServer {
     return `<D:response><D:href>${esc(hrefOf(node.path, isDir))}</D:href><D:propstat><D:prop>${props}</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`;
   }
 
+  _junkSumme() {
+    let n = 0;
+    for (const item of this._junk.values()) n += item.data.length;
+    return n;
+  }
+
+  _junkKuerzen() {
+    while (this._junk.size > 64 || this._junkSumme() > JUNK_SUMME_MAX) {
+      const first = this._junk.keys().next().value;
+      if (first === undefined) break;
+      this._junk.delete(first);
+    }
+  }
+
+  async _handleJunk(req, res, p) {
+    if (req.method === 'PUT') {
+      let body = await new Promise((resolve) => { const ch = []; req.on('data', (c) => ch.push(c)); req.on('end', () => resolve(Buffer.concat(ch))); });
+      if (body.length > JUNK_DATEI_MAX) body = body.subarray(0, JUNK_DATEI_MAX);
+      this._junk.delete(p);
+      this._junk.set(p, { data: body, mtime: Date.now() });
+      this._junkKuerzen();
+      res.writeHead(201);
+      return res.end();
+    }
+    if (req.method === 'DELETE') { this._junk.delete(p); res.writeHead(204); return res.end(); }
+    if (req.method === 'PROPPATCH' || req.method === 'LOCK' || req.method === 'UNLOCK') {
+      req.resume();
+      res.writeHead(req.method === 'LOCK' ? 200 : 204);
+      return res.end();
+    }
+    const item = this._junk.get(p);
+    if (!item) { req.resume(); res.writeHead(404); return res.end(); }
+    if (req.method === 'PROPFIND') {
+      await this._readBody(req);
+      const node = { path: p, type: 'file', size: item.data.length, mtime: item.mtime, parts: [] };
+      res.writeHead(207, { 'Content-Type': 'application/xml; charset=utf-8' });
+      return res.end(`<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:">${this._propXml(node)}</D:multistatus>`);
+    }
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': item.data.length, 'Last-Modified': new Date(item.mtime).toUTCString() });
+      return res.end(req.method === 'HEAD' ? '' : item.data);
+    }
+    req.resume();
+    res.writeHead(405);
+    res.end();
+  }
+
   async _propfind(req, res, p) {
     await this._readBody(req);
     const node = this.index.get(p);
@@ -135,8 +240,16 @@ class DriveServer {
     let xml = '<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:">';
     xml += this._propXml(node);
     if (depth > 0 && node.type === 'dir') {
-      const filhos = this.index.list(p);
+      const filhos = this.index.list(p).filter((c) => process.platform !== 'darwin' || !ehMacMuell(c.path));
       for (const c of filhos) xml += this._propXml(c);
+      if (process.platform === 'darwin') {
+        const prefix = p === '/' ? '/' : p + '/';
+        for (const [jp, item] of this._junk) {
+          if (jp.startsWith(prefix) && !jp.slice(prefix.length).includes('/')) {
+            xml += this._propXml({ path: jp, type: 'file', size: item.data.length, mtime: item.mtime, parts: [] });
+          }
+        }
+      }
       if (this.ganchos.aoListar) { try { this.ganchos.aoListar(filhos.filter((c) => c.type === 'file')); } catch {} }
     }
     xml += '</D:multistatus>';
@@ -176,8 +289,8 @@ class DriveServer {
       }
     }
     if ((node.parts || []).some((x) => x.cx) && this.ganchos.podeAbrirCifrado && !this.ganchos.podeAbrirCifrado()) {
-      this.log('Encrypted file without the password on this PC:', node.path, '(enter the password in Options > Encryption)');
-      res.writeHead(403); return res.end('Encrypted file: the encryption password is missing on this PC');
+      this.log('Plik jest zaszyfrowany, ale na tym komputerze nie podano hasła:', node.path, '(wpisz hasło w Opcje > Szyfrowanie)');
+      res.writeHead(403); return res.end('Plik jest zaszyfrowany: na tym komputerze brakuje hasła szyfrowania');
     }
     const ext = path.extname(node.path).toLowerCase();
     const headers = {
@@ -213,12 +326,12 @@ class DriveServer {
       }
       res.end();
     } catch (e) {
-      this.log('Failed to read', node.path, e.message);
+      this.log('Nie udało się odczytać', node.path, e.message);
       if (e && e.code === 'ENOENT' && !aborted && this.index.get(node.path)) {
         try {
           const manter = this.ganchos.antesDeApagar ? this.ganchos.antesDeApagar(node.path) : false;
           const removed = this.index.remove(node.path);
-          this.log(`Removed missing file from index (deleted on Telegram): ${node.path}`);
+          this.log(`Usunięto z indeksu brakujący plik (usunięty z Telegrama): ${node.path}`);
           if (!manter && removed.length > 1) this._deleteOrphans(removed).catch(() => {});
         } catch {}
       }
@@ -228,14 +341,26 @@ class DriveServer {
 
   async _put(req, res, p) {
     if (p === '/') { res.writeHead(405); return res.end(); }
+    // Retry of an upload the user just cancelled: refuse with 403 (rclone treats 4xx as permanent and
+    // stops retrying). One-shot: the next copy of the same path is accepted again.
+    const exp = this.cancelados.get(p);
+    if (exp) {
+      this.cancelados.delete(p);
+      if (exp > Date.now()) {
+        this.log('Wysyłanie anulowane (ponowienie odrzucone):', p);
+        req.resume();
+        res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', Connection: 'close' });
+        return res.end('Upload cancelled');
+      }
+    }
     let parent = this.index.get(parentOf(p));
     if (!parent || parent.type !== 'dir') {
       // Some clients (rclone in direct mode) can send the file before the folder's MKCOL lands.
       // Create the missing parents instead of failing: a 409 here loses the whole upload.
       try { this.index.mkdirp(parentOf(p)); parent = this.index.get(parentOf(p)); } catch { parent = null; }
-      if (parent && parent.type === 'dir') this.log('Created missing folder for upload:', parentOf(p));
+      if (parent && parent.type === 'dir') this.log('Utworzono brakujący folder do wysłania pliku:', parentOf(p));
     }
-    if (!parent || parent.type !== 'dir') { await this._readBody(req); res.writeHead(409); return res.end('Parent folder does not exist'); }
+    if (!parent || parent.type !== 'dir') { await this._readBody(req); res.writeHead(409); return res.end('Folder nadrzędny nie istnieje'); }
     const existing = this.index.get(p);
     if (existing && existing.type === 'dir') { await this._readBody(req); res.writeHead(405); return res.end(); }
 
@@ -244,52 +369,86 @@ class DriveServer {
     const name = baseOf(p);
     const cl = req.headers['content-length'];
     const total = cl !== undefined && /^\d+$/.test(cl) ? Number(cl) : null;
-    const nPartes = total !== null ? Math.max(1, Math.ceil(total / PART_SIZE)) : null;
+    const nPartes = total !== null ? Math.max(1, Math.ceil(total / this.partSize)) : null;
     const chave = this.ganchos.chaveCifra ? this.ganchos.chaveCifra() : null;
+    // A new copy of a file that failed before: drop the old failure entry from Transfers.
+    for (const [fid, f] of this.falhas) if (f.name === name) this.falhas.delete(fid);
     const parts = [];
     const t = this._track('enviando', name, total || 0);
+    t.path = p;
     let ref = null, envio = null, noEnvio = 0, enviadoAntes = 0;
+    let parteInicio = 0;
+    let fim = false, cancelado = false, canceladoUsuario = false;
+    // Cancel from the Transfers card in the app: stop sending, drop the parts already finalized and
+    // close the request so the copy client (rclone/Windows) fails right away instead of waiting.
+    t.cancelar = () => {
+      if (cancelado) return;
+      cancelado = true; canceladoUsuario = true; fim = true;
+      if (envio) envio.cancelar();
+      try { req.destroy(); } catch { /* already closed */ }
+    };
     try {
       ref = this.ganchos.canalPara ? await this.ganchos.canalPara(p) : null;
       const abrir = () => {
         const i = parts.length;
-        const tam = total !== null ? Math.min(PART_SIZE, total - i * PART_SIZE) : null;
+        const tam = total !== null ? Math.min(this.partSize, total - i * this.partSize) : null;
         const multi = nPartes === null ? null : nPartes > 1;
         const nomeTg = chave ? `${crypto.randomBytes(8).toString('hex')}.tdc` : (multi || (multi === null && i > 0) ? `${name}.parte${String(i + 1).padStart(3, '0')}` : name);
         envio = this.storage.novoEnvio({ nome: nomeTg, tamanho: tam, ref, cifrar: chave, onProgress: (n) => { t.done = enviadoAntes + n; if (Date.now() - (t.aviso || 0) > 1000) { t.aviso = Date.now(); this.onActivity(); } } });
         noEnvio = 0;
+        parteInicio = Date.now();
       };
       const fechar = async () => {
         const i = parts.length;
-        const caption = chave ? '🔒 Tele2Drive (encrypted file)' : `📁 ${p}${nPartes > 1 || (nPartes === null && i > 0) ? ` (part ${i + 1}${nPartes ? '/' + nPartes : ''})` : ''}`;
+        const caption = chave ? '🔒 Tele2Drive (zaszyfrowany plik)' : `📁 ${p}${nPartes > 1 || (nPartes === null && i > 0) ? ` (część ${i + 1}${nPartes ? '/' + nPartes : ''})` : ''}`;
         const r = await envio.concluir(caption);
         enviadoAntes += r.size;
         const x = ref ? { msgId: r.msgId, size: r.size, chat: ref, dono: true } : { msgId: r.msgId, size: r.size };
         if (r.cx) x.cx = r.cx;
         parts.push(x);
         envio = null;
+        if ((nPartes || 0) > 1 || i > 0) {
+          const seg = Math.max((Date.now() - parteInicio) / 1000, 0.1);
+          this.log(`Wysłano część ${i + 1}${nPartes ? '/' + nPartes : ''} pliku ${p} (${(r.size / 1048576).toFixed(1)} MB w ${Math.round(seg)} s)`);
+        }
       };
-      let fim = false;
       req.on('aborted', () => { fim = true; });
+      // Some resets fire 'close' without 'aborted'; req.complete tells a fully received body apart.
+      req.on('close', () => { if (!req.complete) fim = true; });
       for await (let chunk of req) {
+        if (fim) break;
         while (chunk.length) {
           if (!envio) abrir();
-          const take = Math.min(chunk.length, PART_SIZE - noEnvio);
+          const take = Math.min(chunk.length, this.partSize - noEnvio);
           await envio.escrever(chunk.subarray(0, take));
           noEnvio += take;
           chunk = chunk.subarray(take);
-          if (noEnvio >= PART_SIZE) await fechar();
+          if (noEnvio >= this.partSize) await fechar();
         }
       }
-      if (fim || req.aborted) throw new Error('Upload cancelled');
+      if (fim || req.aborted) { const e = new Error('Wysyłanie anulowane'); e.cancelado = true; throw e; }
       if (envio && noEnvio > 0) await fechar();
       const recebido = parts.reduce((a, x) => a + x.size, 0);
-      if (total !== null && recebido !== total) throw new Error(`Incomplete upload (${recebido} of ${total} bytes)`);
-    } catch (e) {
+    } 
+      catch (e) {
+      // Only an explicit user cancel counts as cancelled. A socket that closes after a real
+      // failure (client gives up, request destroyed) must still be reported as a failed upload.
+      if (cancelado) e.cancelado = true;
       if (envio) envio.cancelar();
       // desfaz o que já subiu
       if (parts.length) this.storage.deleteMessages(parts.map((x) => x.msgId), ref).catch(() => {});
       this._untrack(t);
+      if (canceladoUsuario) {
+        const agora = Date.now();
+        for (const [k, v] of this.cancelados) if (v <= agora) this.cancelados.delete(k);
+        this.cancelados.set(p, agora + this.carenciaCancelado);
+      }
+      if (e.cancelado) this.log('Wysyłanie anulowane:', p);
+      else {
+        const onde = parts.length ? ` (po wysłaniu części ${parts.length}${nPartes ? '/' + nPartes : ''})` : '';
+        this.log(`Nie udało się wysłać pliku: ${p}${onde}: ${e.message}`);
+        this._registrarFalha(p, total, enviadoAntes, e.message);
+      }
       throw e;
     }
     this._untrack(t);
@@ -298,7 +457,7 @@ class DriveServer {
     const size = parts.reduce((a, x) => a + x.size, 0);
     const old = this.index.putFile(p, { size, parts });
     const seg = Math.max((Date.now() - t.started) / 1000, 0.1);
-    this.log(`Sent to Telegram: ${p} (${(size / 1048576).toFixed(1)} MB in ${Math.round(seg)} s${chave ? ', encrypted' : ''})`);
+    this.log(`Wysłano do Telegrama: ${p} (${(size / 1048576).toFixed(1)} MB w ${Math.round(seg)} s${chave ? ', zaszyfrowano' : ''})`);
     await this._deleteOrphans(old, this.carenciaApagar);
     res.writeHead(existing ? 204 : 201);
     res.end();
@@ -322,7 +481,7 @@ class DriveServer {
       grupos.get(k).add(x.msgId);
     }
     for (const [k, ids] of grupos) {
-      try { await this.storage.deleteMessages([...ids], k ? JSON.parse(k) : null); } catch (e) { this.log('Could not delete old messages', e.message); }
+      try { await this.storage.deleteMessages([...ids], k ? JSON.parse(k) : null); } catch (e) { this.log('Nie udało się usunąć starych wiadomości', e.message); }
     }
   }
 
@@ -347,7 +506,7 @@ class DriveServer {
 
   async _moveCopy(req, res, p) {
     const destHeader = req.headers.destination;
-    if (!destHeader) { res.writeHead(400); return res.end('Missing Destination'); }
+    if (!destHeader) { res.writeHead(400); return res.end('Nie podano lokalizacji docelowej'); }
     let dest;
     try { dest = norm(decodeURIComponent(new URL(destHeader, 'http://x').pathname)); } catch { res.writeHead(400); return res.end(); }
     const overwrite = (req.headers.overwrite || 'T').toUpperCase() !== 'F';

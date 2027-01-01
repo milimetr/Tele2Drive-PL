@@ -2,6 +2,7 @@
 const $ = (id) => document.getElementById(id);
 const api = window.api;
 let estado = null;
+const sPlatformPasta = () => !!(estado && (estado.platform === 'darwin' || estado.platform === 'linux'));
 let telaAtual = 'unidade';
 let aba = 'qr';
 let qrPedido = false;
@@ -43,7 +44,7 @@ function render(s) {
   // take the app key (public build) or show the QR code — so Options and Log stay out of the way.
   document.querySelector('nav').classList.toggle('oculto', !logado);
   document.querySelectorAll('.nav').forEach((b) => b.classList.remove('oculto'));
-  $('usuario').innerHTML = s.user ? `Zalogowano się jako<br><b></b>` : '';
+  $('usuario').innerHTML = s.user ? `Zalogowano jako<br><b></b>` : '';
   if (s.user) $('usuario').querySelector('b').textContent = s.user.name || s.user.phone;
 
   const semChave = !s.hasApi;
@@ -61,7 +62,7 @@ function render(s) {
     $('linhaTrocarChave').classList.toggle('oculto', !(publico && !formChave));
     const reconectando = s.status === 'reconectando';
     $('passoReconectando').classList.toggle('oculto', !reconectando);
-    $('dicaReconectando').textContent = s.semRede ? 'Brak połączenia z internetem lub brak odpowiedzi w Telegramie. System samoczynnie ponowi próbę... (Twoje dane logowania są nadal zapisane)' : 'Korzystanie z zapisanych danych logowania. Nie trzeba ponownie skanować.';
+    $('dicaReconectando').textContent = s.semRede ? 'Brak połączenia z internetem lub Telegram nie odpowiada. Ponawianie próby... (Twoje dane logowania są nadal zapisane)' : 'Używam zapisanych danych logowania. Nie musisz ponownie skanować kodu.';
     const inicio = s.status === 'desconectado' || s.status === 'aguardando-qr';
     $('abas').classList.toggle('oculto', !inicio || formChave);
     $('passoQr').classList.toggle('oculto', formChave || !(inicio && aba === 'qr'));
@@ -83,12 +84,16 @@ function render(s) {
   // drive panel
   const m = s.mounted;
   $('disco').classList.toggle('montado', !!m);
-  $('discoTitulo').textContent = m ? `Tele2Drive (${m.letter}:)` : 'Tele2Drive';
-  $('discoSub').textContent = m ? 'Podłączony — otwórz go w Eksploratorze plików tak jak zwykły dysk' : (logado ? 'Gotowe do montażu' : 'Odłączony');
-  $('discoUso').textContent = `${fmt(s.stats.bytes)} używany · nieograniczona przestrzeń`;
+  const pasta = s.platform === 'darwin' || s.platform === 'linux';
+  const nome = s.driveName || 'Tele2Drive';
+  $('discoTitulo').textContent = m ? (pasta ? nome : `${nome} (${m.letter}:)`) : nome;
+  $('discoSub').textContent = m ? (pasta ? `Zamontowano w lokalizacji ${m.path || s.mountPoint}` : 'Zamontowano — otwórz dysk w Eksploratorze plików, tak jak zwykły dysk') : (logado ? 'Gotowy do zamontowania' : 'Rozłączono');
+  $('discoUso').textContent = `${fmt(s.stats.bytes)} zajęte · nieograniczona przestrzeń`;
   $('btMontar').classList.toggle('oculto', !!m);
   $('btAbrir').classList.toggle('oculto', !m);
   $('btDesmontar').classList.toggle('oculto', !m);
+  $('letra').closest('label').classList.toggle('oculto', pasta);
+  $('btAbrir').textContent = s.platform === 'darwin' ? 'Otwórz w Finderze' : pasta ? 'Otwórz folder' : 'Otwórz w Eksploratorze plików';
   $('letra').disabled = !!m;
   const sel = $('letra');
   const letras = [...new Set([...(m ? [m.letter] : []), ...s.freeLetters])].sort();
@@ -98,32 +103,37 @@ function render(s) {
     sel.dataset.l = letras.join();
   }
   sel.value = letras.includes(atual) ? atual : (letras.includes(s.letter) ? s.letter : letras[letras.length - 1] || '');
-  $('nArq').textContent = s.stats.files.toLocaleString('en-US');
-  $('nPastas').textContent = s.stats.dirs.toLocaleString('en-US');
+  $('nArq').textContent = s.stats.files.toLocaleString('pl-PL');
+  $('nPastas').textContent = s.stats.dirs.toLocaleString('pl-PL');
   $('nUso').textContent = fmt(s.stats.bytes);
-  $('nModo').textContent = m ? (m.mode === 'rclone' ? 'PEŁNY' : 'Native') : '—';
-  $('avisoWinfsp').classList.toggle('oculto', s.winfsp);
+  $('nModo').textContent = m ? (m.mode === 'nfs' ? 'Finder' : m.mode === 'rclone' ? 'Pełny' : 'Natywny') : '—';
+  $('avisoWinfsp').classList.toggle('oculto', pasta || s.winfsp);
   if (s.channel) $('nomeCanal').textContent = s.channel.title;
   const mi = s.miniaturas;
   $('infoMiniaturas').textContent = !mi || !mi.ligado ? 'Wyłączone.' : !s.mounted ? 'Uruchamia się po zamontowaniu dysku.'
-    : mi.total ? `${mi.feitos.toLocaleString('en-US')} of ${mi.total.toLocaleString('en-US')} gotowe${mi.rodando ? ' — preparing...' : mi.feitos >= mi.total ? ' ✓' : ''}` : (mi.ativo ? 'Starting...' : '');
-  $('infoPrevias').textContent = s.previas ? `Użyte: ${fmt(s.previas.bytes)} of ${fmt(s.previas.limite)} (${s.previas.arquivos.toLocaleString('en-US')} _)` : (s.cachePreviasMB === 0 ? 'Wyłączone: na dysku nie są zapisywane żadne dane.' : '');
+    : mi.total ? `${mi.feitos.toLocaleString('pl-PL')} z ${mi.total.toLocaleString('pl-PL')} gotowych${mi.rodando ? '  — przygotowywanie...' : mi.feitos >= mi.total ? ' ✓' : ''}` : (mi.ativo ? 'Uruchamianie...' : '');
+  $('infoPrevias').textContent = s.previas ? `W użyciu: ${fmt(s.previas.bytes)} of ${fmt(s.previas.limite)} (${s.previas.arquivos.toLocaleString('pl-PL')} podglądów)` : (s.cachePreviasMB === 0 ? 'Wyłączone: nic nie jest przechowywane na dysku.' : '');
   $('infoPastaCache').textContent = s.pastaCache || '';
   renderCifra(s.cifra);
   renderChave(s.apiKey);
 
   const at = $('atividade');
-  if (!s.activity.length) at.innerHTML = '<p class="vazio">W tej chwili nie ma żadnych transferów.</p>';
+  if (!s.activity.length) at.innerHTML = '<p class="vazio">Brak transferów w tej chwili.</p>';
   else {
     at.innerHTML = '';
     for (const a of s.activity) {
       const pct = a.total ? Math.min(100, (a.done / a.total) * 100) : 0;
+      const falhou = a.type === 'falhou';
       const el = document.createElement('div');
-      el.className = 'item';
-      el.innerHTML = `<span class="tipo"></span><span class="nome"></span><span></span><div class="barra"><i style="width:${pct.toFixed(1)}%"></i></div>`;
-      el.children[0].textContent = a.type;
+      el.className = 'item' + (falhou ? ' falhou' : '');
+      el.innerHTML = `<span class="tipo"></span><span class="nome"></span><span class="medida"></span>${a.cancelavel ? '<button class="sec cancelar">Anuluj</button>' : a.descartavel ? '<button class="sec cancelar">Odrzuć</button>' : '<span></span>'}<div class="barra"><i style="width:${pct.toFixed(1)}%"></i></div>`;
+      el.children[0].textContent = falhou ? 'failed' : a.type;
       el.children[1].textContent = a.name;
-      el.children[2].textContent = a.total ? `${fmt(a.done)} / ${fmt(a.total)}` : fmt(a.done);
+      el.children[1].title = a.name;
+      el.children[2].textContent = falhou ? (a.error || 'Upload failed') : (a.total ? `${fmt(a.done)} / ${fmt(a.total)}` : fmt(a.done));
+      if (falhou) el.children[2].title = a.error || 'Przesyłanie nie powiodło się';
+      const bt = el.querySelector('.cancelar');
+      if (bt) bt.onclick = () => chamar(null, a.descartavel ? 'descartarFalha' : 'cancelarTransferencia', a.id);
       at.appendChild(el);
     }
   }
@@ -150,7 +160,7 @@ function normalizaTelefone(p) {
   return '+' + d;
 }
 
-const previa = () => { const v = $('tel').value.trim(); const n = normalizaTelefone(v); $('telPrevia').textContent = v ? (n ? 'Kod zostanie wysłany na adres: ' + n : 'Niekompletny numer: należy podać kod kraju, e.g. +1 555 000 0000.') : ''; };
+const previa = () => { const v = $('tel').value.trim(); const n = normalizaTelefone(v); $('telPrevia').textContent = v ? (n ? 'Kod zostanie wysłany na numer: ' + n : 'Niepełny numer: podaj numer kierunkowy kraju, np. +48 500 000 000.') : ''; };
 $('tel').addEventListener('input', previa);
 document.querySelectorAll('.aba').forEach((b) => b.addEventListener('click', () => {
   aba = b.dataset.aba;
@@ -162,30 +172,30 @@ document.querySelectorAll('.aba').forEach((b) => b.addEventListener('click', () 
 api.aoErro((m) => { toast(m, true); qrPedido = aba === 'qr'; setTimeout(() => { qrPedido = false; if (estado) render(estado); }, 5000); });
 $('btCodigo').onclick = async () => {
   const r = await chamar($('btCodigo'), 'enviarCodigo', $('tel').value);
-  if (r) { $('dicaCod').textContent = r.viaApp ? 'Kod pojawił się w aplikacji Telegram (czat „Telegram”).' : 'Kod został wysłany SMS-em.'; setTimeout(() => $('cod').focus(), 50); }
+  if (r) { $('dicaCod').textContent = r.viaApp ? 'Kod dotarł w aplikacji Telegram (czat „Telegram”).' : 'Kod został wysłany SMS-em.'; setTimeout(() => $('cod').focus(), 50); }
 };
 $('btVoltarTel').onclick = () => { aba = 'tel'; render({ ...estado, status: 'desconectado' }); };
 $('btEntrar').onclick = async () => {
   const r = await chamar($('btEntrar'), 'entrar', $('cod').value);
-  if (r && !r.needPassword) toast('Zalogowano się! Montaż dysku...');
+  if (r && !r.needPassword) toast('Zalogowano! Montowanie dysku...');
   if (r && r.needPassword) setTimeout(() => $('senha').focus(), 50);
 };
 $('btSenha').onclick = async () => {
   const r = await chamar($('btSenha'), 'senha', $('senha').value);
   $('senha').value = '';
-  if (r) toast('Zalogowano się! Montaż dysku...');
+  if (r) toast('Zalogowano! Montowanie dysku...');
 };
 for (const [inp, bt] of [['tel', 'btCodigo'], ['cod', 'btEntrar'], ['senha', 'btSenha']]) {
   $(inp).addEventListener('keydown', (e) => { if (e.key === 'Enter') $(bt).click(); });
 }
 
 $('btMontar').onclick = async () => {
-  toast('Montaż dysku...');
-  if (await chamar($('btMontar'), 'montar', $('letra').value)) toast('Dysk zamontowany! Otwórz Eksploratora plików.');
+  toast('Mounting the drive...');
+  if (await chamar($('btMontar'), 'montar', sPlatformPasta() ? undefined : $('letra').value)) toast(sPlatformPasta() ? 'Zamontowano! Otwórz folder Tele2Drive.' : 'Dysk został zamontowany! Otwórz Eksplorator plików.');
 };
 $('btAbrir').onclick = () => api.abrirUnidade();
 $('btOutraConta').onclick = () => { qrPedido = false; api.pararReconexao(); };
-$('btWinfsp').onclick = async () => { toast('Installing WinFsp... confirm the Windows prompt.'); if (await chamar($('btWinfsp'), 'instalarWinfsp')) toast('Program WinFsp został zainstalowany! Dysk akceptuje teraz pliki o dowolnym rozmiarze.'); };
+$('btWinfsp').onclick = async () => { toast('Instalowanie WinFsp... potwierdź komunikat systemu Windows.'); if (await chamar($('btWinfsp'), 'instalarWinfsp')) toast('WinFsp został zainstalowany! Dysk obsługuje teraz pliki o dowolnym rozmiarze.'); };
 $('btDesmontar').onclick = () => chamar($('btDesmontar'), 'desmontar');
 $('letra').addEventListener('focus', () => api.letras());
 
@@ -199,6 +209,7 @@ async function carregarOpcoes() {
   $('optAutoMount').checked = o.autoMount;
   $('optAutoStart').checked = o.autoStart;
   $('optCache').value = o.cacheSizeGB;
+  $('optDriveName').value = o.driveName;
   $('optMiniaturas').checked = o.miniaturas;
   document.querySelectorAll('input[name=modoEnvio]').forEach((r) => { r.checked = r.value === o.modoEnvio; });
   const sel = $('optPrevias');
@@ -210,28 +221,28 @@ async function carregarOpcoes() {
 }
 $('btPastaCache').onclick = async () => {
   const p = await chamar($('btPastaCache'), 'escolherPastaCache');
-  if (p) { pastaCacheEscolhida = p; $('infoPastaCache').textContent = p + '  (click Save)'; }
+  if (p) { pastaCacheEscolhida = p; $('infoPastaCache').textContent = p + '  (kliknij Zapisz)'; }
 };
-$('btPastaPadrao').onclick = () => { pastaCacheEscolhida = ''; $('infoPastaCache').textContent = 'Folder domyślny (kliknij „Zapisz”)'; };
+$('btPastaPadrao').onclick = () => { pastaCacheEscolhida = ''; $('infoPastaCache').textContent = 'Folder domyślny (kliknij Zapisz'; };
 $('btSalvarOpc').onclick = async () => {
-  const o = { autoMount: $('optAutoMount').checked, autoStart: $('optAutoStart').checked, cacheSizeGB: Number($('optCache').value), miniaturas: $('optMiniaturas').checked, modoEnvio: modoEscolhido(), cachePreviasMB: Number($('optPrevias').value) };
+  const o = { driveName: $('optDriveName').value, autoMount: $('optAutoMount').checked, autoStart: $('optAutoStart').checked, cacheSizeGB: Number($('optCache').value), miniaturas: $('optMiniaturas').checked, modoEnvio: modoEscolhido(), cachePreviasMB: Number($('optPrevias').value) };
   if (pastaCacheEscolhida !== undefined) o.pastaCache = pastaCacheEscolhida;
   const r = await chamar($('btSalvarOpc'), 'salvarOpcoes', o);
   if (!r) return;
   pastaCacheEscolhida = undefined;
-  toast(r.remontar === 'feito' ? 'Opcje zostały zapisane. Dysk został ponownie zamontowany w nowym trybie.' : r.remontar === 'depois' ? 'Opcje zostały zapisane. Nowy tryb zacznie obowiązywać po zakończeniu przesyłania plików i ponownym zamontowaniu dysku.' : 'Zapisane opcje.');
+  toast(r.remontar === 'feito' ? 'Zapisano ustawienia. Dysk został ponownie zamontowany z nowymi ustawieniami.' : r.remontar === 'depois' ? 'Zapisano ustawienia. Nowe ustawienia zostaną zastosowane po zakończeniu przesyłania plików i ponownym zamontowaniu dysku.' : 'Zapisano ustawienia.');
   carregarOpcoes();
 };
 
 // ---------- Telegram app key (api_id / api_hash) ----------
 function renderChave(k) {
   if (!k) return;
-  $('chaveStatus').textContent = k.source === 'user' ? `Używanie własnego klucza (api_id ${k.apiId}).`
-    : k.source === 'builtin' ? `Przy użyciu klucza wbudowanego w ten egzemplarz (api_id ${k.apiId}).`
-    : 'Brak jeszcze klucza aplikacji: wprowadź własny poniżej, aby móc się zalogować.';
-  $('chaveIntro').textContent = k.source === 'none'
-    ? 'Ta kompilacja nie zawiera klucza aplikacji. Zarejestruj własny na stronie my.telegram.org (w sekcji narzędzi programistycznych API), a następnie wklej poniżej wartości api_id oraz api_hash..'
-    : 'Tele2Drive komunikuje się z Telegramem przy użyciu klucza aplikacji (api_id oraz api_hash), zarejestrowanego w serwisie my.telegram.org. Niniejsza wersja zawiera już taki klucz, jednak możesz również użyć własnego.';
+  $('chaveStatus').textContent = k.source === 'user' ? `Używasz własnego klucza (api_id ${k.apiId}).`
+    : k.source === 'builtin' ? `Używasz klucza wbudowanego w tę wersję programu (api_id ${k.apiId}).`
+    : 'Brak klucza aplikacji: wpisz poniżej własny klucz, aby móc się zalogować.';
+  $('chaveIntro').innerHTML = k.source === 'none'
+    ? 'Ta kompilacja nie zawiera klucza aplikacji. Zarejestruj własny na stronie <a href="https://my.telegram.org/auth" target="_blank" rel="noopener">my.telegram.org</a> (narzędzia programistyczne API), a następnie wklej poniżej api_id i api_hash.'
+    : 'Tele2Drive łączy się z Telegramem za pomocą klucza aplikacji (api_id i api_hash) zarejestrowanego na stronie <a href="https://my.telegram.org/auth" target="_blank" rel="noopener">my.telegram.org</a>. Ta wersja programu ma już wbudowany klucz, ale możesz użyć również własnego.';
   $('chaveDetalhes').open = k.source !== 'builtin';
   $('btLimparChave').disabled = k.source !== 'user';
 }
@@ -239,13 +250,13 @@ const recarregarEstado = () => chamar(null, 'estado').then((x) => x && render(x)
 async function salvarChave(idEl, hashEl, botao, primeiraVez) {
   const id = $(idEl).value.trim();
   const hash = $(hashEl).value.trim();
-  if (!id || !hash) return toast('Wprowadź zarówno api_id, jak i api_hash.', true);
-  if (!primeiraVez && !confirm('Czy chcesz zapisać ten klucz aplikacji? Jeśli jesteś zalogowany, zostaniesz wylogowany i będziesz musiał ponownie zeskanować kod QR.')) return;
+  if (!id || !hash) return toast('Wypełnij oba pola: api_id i api_hash.', true);
+  if (!primeiraVez && !confirm('Zapisać ten klucz aplikacji? Jeśli jesteś zalogowany, nastąpi wylogowanie i konieczne będzie ponowne zeskanowanie kodu QR.')) return;
   const cartao = $(idEl).closest('.cartao');
   const erroEl = cartao && cartao.querySelector('.erro-inline');
   if (erroEl) erroEl.classList.add('oculto');
   const rotulo = botao && botao.textContent;
-  if (primeiraVez && botao) { botao.disabled = true; botao.textContent = 'Sprawdzanie za pomocą Telegrama...'; }
+  if (primeiraVez && botao) { botao.disabled = true; botao.textContent = 'Sprawdzanie połączenia z Telegramem...'; }
   try {
     if (primeiraVez) {
       // Ask Telegram first: a wrong key would otherwise leave the user staring at a QR code
@@ -274,9 +285,9 @@ $('btSalvarChaveLogin').onclick = () => salvarChave('apiIdLogin', 'apiHashLogin'
 $('btTrocarChave').onclick = () => { editandoChave = true; recarregarEstado(); };
 $('btCancelarChave').onclick = () => { editandoChave = false; qrPedido = false; recarregarEstado(); };
 $('btLimparChave').onclick = async () => {
-  if (!confirm('Chcesz powrócić do klucza wbudowanego w tę kopię? Jeśli jesteś zalogowany, zostaniesz wylogowany.')) return;
+  if (!confirm('Czy przywrócić klucz aplikacji wbudowany w tę wersję programu? Jeśli jesteś zalogowany, nastąpi wylogowanie.')) return;
   if (await chamar($('btLimparChave'), 'limparChaveApi')) {
-    toast('Back to the built-in key.');
+    toast('Przywrócono klucz wbudowany w tę wersję programu.');
     carregarOpcoes(); recarregarEstado();
   }
 };
@@ -289,46 +300,46 @@ function renderCifra(c) {
   $('cifraAtiva').classList.toggle('oculto', !(c.existe && c.desbloqueada));
   if (document.activeElement !== $('optCifrar')) $('optCifrar').checked = c.ligado;
   $('cifraStatus').textContent = !c.existe ? 'Wyłączone.'
-    : c.precisaSenha ? 'Na tym koncie znajdują się zaszyfrowane pliki. Wprowadź hasło, aby je otworzyć na tym komputerze.'
-    : c.ligado ? '🔒 Uwaga: kolejne przesłane pliki są szyfrowane.' : 'Czas na kolejne pliki do przesłania (pliki już zaszyfrowane, ale wciąż otwarte).';
+    : c.precisaSenha ? 'To konto zawiera zaszyfrowane pliki. Wprowadź hasło, aby otworzyć je na tym komputerze.'
+    : c.ligado ? '🔒 Włączone: kolejne przesyłane pliki będą szyfrowane.' : 'Wyłączone dla kolejnych przesyłanych plików (wcześniej zaszyfrowane pliki nadal będą otwierane).';
 }
 const limpaSenhas = () => ['cifraSenha1', 'cifraSenha2', 'cifraSenhaDesbloq', 'cifraAtual', 'cifraNova1', 'cifraNova2'].forEach((id) => { $(id).value = ''; });
 $('btCifraLigar').onclick = async () => {
-  if ($('cifraSenha1').value.length < 6) return toast('Hasło musi składać się z co najmniej 6 znaków.', true);
-  if ($('cifraSenha1').value !== $('cifraSenha2').value) return toast('Te dwa hasła nie są takie same.', true);
+  if ($('cifraSenha1').value.length < 6) return toast('Hasło musi mieć co najmniej 6 znaków.', true);
+  if ($('cifraSenha1').value !== $('cifraSenha2').value) return toast('Podane hasła nie są identyczne.', true);
   if (!confirm('Zapisz to hasło w bezpiecznym miejscu. Jeśli je zapomnisz, nikt nie będzie mógł otworzyć zaszyfrowanych plików. Włączyć szyfrowanie?')) return;
-  if (await chamar($('btCifraLigar'), 'cifraLigar', $('cifraSenha1').value)) { limpaSenhas(); toast('Włącz szyfrowanie.'); }
+  if (await chamar($('btCifraLigar'), 'cifraLigar', $('cifraSenha1').value)) { limpaSenhas(); toast('Szyfrowanie zostało włączone.'); }
 };
 $('btCifraDesbloq').onclick = async () => {
-  if (await chamar($('btCifraDesbloq'), 'cifraDesbloquear', $('cifraSenhaDesbloq').value)) { limpaSenhas(); toast('Hasło zostało zaakceptowane: zaszyfrowane pliki otworzą się teraz tutaj.'); }
+  if (await chamar($('btCifraDesbloq'), 'cifraDesbloquear', $('cifraSenhaDesbloq').value)) { limpaSenhas(); toast('Hasło zaakceptowane: zaszyfrowane pliki są teraz dostępne na tym komputerze.'); }
 };
 $('optCifrar').onchange = async () => {
   const r = await chamar(null, $('optCifrar').checked ? 'cifraLigar' : 'cifraDesligar', '');
-  if (r) toast($('optCifrar').checked ? 'Następujące pliki zostaną zaszyfrowane.' : 'Szyfrowanie wyłączone dla kolejnych plików do przesłania.');
+  if (r) toast($('optCifrar').checked ? 'Kolejne pliki będą szyfrowane.' : 'Szyfrowanie kolejnych przesyłanych plików zostało wyłączone.');
 };
 $('btCifraTrocar').onclick = async () => {
-  if ($('cifraNova1').value !== $('cifraNova2').value) return toast('Te dwa nowe hasła nie są takie same.', true);
+  if ($('cifraNova1').value !== $('cifraNova2').value) return toast('Nowe hasła nie są identyczne.', true);
   if (await chamar($('btCifraTrocar'), 'cifraTrocar', $('cifraAtual').value, $('cifraNova1').value)) { limpaSenhas(); toast('Hasło zostało zmienione.'); }
 };
-$('btBackup').onclick = async () => { if (await chamar($('btBackup'), 'backup')) toast('Indeks zapisany w kanale.'); };
+$('btBackup').onclick = async () => { if (await chamar($('btBackup'), 'backup')) toast('Indeks został zapisany na kanale.'); };
 $('btDados').onclick = () => api.abrirDados();
 $('btLimparPrevias').onclick = async () => { if (await chamar($('btLimparPrevias'), 'limparPrevias')) toast('Pamięć podręczna odczytu została wyczyszczona.'); };
 $('btSair').onclick = async () => {
-  if (!confirm('Chcesz się wylogować? Dysk zostanie odmontowany. Pliki pozostaną na kanale Telegramu.')) return;
+  if (!confirm('Czy chcesz się wylogować? Dysk zostanie odmontowany. Pliki pozostaną na kanale Telegrama..')) return;
   await chamar($('btSair'), 'sair');
 };
 
 // ---------- sync ----------
 let conversas = null;
-const quando = (t) => (t ? new Date(t).toLocaleString('en-US', { dateStyle: 'short', timeStyle: 'short' }) : '');
+const quando = (t) => (t ? new Date(t).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : '');
 function renderSync(sy) {
   if (!sy) return;
   const st = $('syncStatus');
   if (sy.rodando) {
     const p = sy.progresso;
-    st.textContent = p ? `Syncing "${p.conversa}"... ${p.vistos} checked, ${p.novos} new` : 'Syncing...';
-  } else if (sy.ultimo) st.textContent = `Ostatnia synchronizacja: ${quando(sy.ultimo)} · ${sy.marcadas} wybrane czaty`;
-  else st.textContent = sy.marcadas ? `${sy.marcadas} chat(s) selected. Click Sync now.` : 'Nie są jeszcze zsynchronizowane. Wybierz poniższe czaty i kliknij „Zsynchronizuj teraz”.';
+    st.textContent = p ? `Synchronizowanie "${p.conversa}"... ${p.vistos} sprawdzono: ${p.novos} nowych` : 'Synchronizowanie...';
+  } else if (sy.ultimo) st.textContent = `Ostatnia synchronizacja: ${quando(sy.ultimo)} · wybrano czatów: ${sy.marcadas}`;
+  else st.textContent = sy.marcadas ? `${sy.marcadas} czat(y) wybrano. Kliknij „Synchronizuj teraz”.` : 'Jeszcze nie zsynchronizowano. Wybierz czaty poniżej i kliknij „Synchronizuj teraz”.';
   $('syncBarra').classList.toggle('oculto', !sy.rodando);
   $('btSincronizar').disabled = !!sy.rodando;
   if (document.activeElement !== $('optSyncAuto')) $('optSyncAuto').checked = sy.auto;
@@ -340,7 +351,7 @@ function renderSync(sy) {
     $('syncHorario').value = sy.horario;
     atualizaAgenda();
   }
-  $('syncProxima').textContent = !sy.auto ? 'Automatyczna synchronizacja jest wyłączona.' : !sy.marcadas ? 'Wybierz co najmniej jedną rozmowę, aby automatyczna synchronizacja działała.' : sy.proxima ? `Next sync: ${quando(Math.max(sy.proxima, Date.now()))}` : '';
+  $('syncProxima').textContent = !sy.auto ? 'Automatyczna synchronizacja jest wyłączona.' : !sy.marcadas ? 'Wybierz przynajmniej jeden czat, aby automatyczna synchronizacja działała.' : sy.proxima ? `Następna synchronizacja: ${quando(Math.max(sy.proxima, Date.now()))}` : '';
   desenharPastas(sy.pastas || []);
 }
 let pastasAssin = '';
@@ -349,26 +360,26 @@ function desenharPastas(lista) {
   if (assin === pastasAssin) return;
   pastasAssin = assin;
   const el = $('listaPastas');
-  if (!lista.length) { el.innerHTML = '<p class="vazio">Nie ma jeszcze żadnych folderów. Utwórz folder na dysku lub w prywatnym kanale w Telegramie.</p>'; return; }
+  if (!lista.length) { el.innerHTML = '<p class="vazio">Brak folderów. Utwórz folder na dysku lub kanał prywatny w Telegramie.</p>'; return; }
   el.innerHTML = '';
   for (const p of lista) {
     const row = document.createElement('div');
     row.className = 'conv';
     row.innerHTML = '<span class="t"></span><span class="tag"></span>';
     row.querySelector('.t').textContent = p.path.slice(1) + (p.title && p.title !== p.path.slice(1) ? `  (channel "${p.title}")` : '');
-    row.querySelector('.tag').textContent = p.apagado ? 'kanał usunięty w Telegramie' : p.off ? 'poza dyskiem' : `${p.arquivos} Plik(i) · zsynchronizowane`;
+    row.querySelector('.tag').textContent = p.apagado ? 'kanał usunięty w Telegramie' : p.off ? 'poza dyskiem' : `${p.arquivos} plik(ów) · zsynchronizowano`;
     if (p.off && !p.apagado) {
       const b = document.createElement('button');
-      b.className = 'sec'; b.textContent = 'Bring back';
-      b.onclick = async () => { if (await chamar(b, 'reativarPasta', p.chave)) toast('Włóż folder z powrotem do napędu. Pliki pojawiają się w miarę ich ładowania.'); };
+      b.className = 'sec'; b.textContent = 'Przywróć';
+      b.onclick = async () => { if (await chamar(b, 'reativarPasta', p.chave)) toast('Folder został przywrócony na dysk. Pliki pojawią się w miarę ich wczytywania.'); };
       row.appendChild(b);
     }
     if (p.off || p.apagado) {
       const f = document.createElement('button');
       f.className = 'sec'; f.textContent = 'Usuń z listy';
       f.onclick = async () => {
-        if (!confirm(`Usuń "${p.path.slice(1)}" z tej listy? Kanał na Telegramie pozostaje nienaruszony: jeśli nadal istnieje i zawiera pliki, pozostają one tam.`)) return;
-        if (await chamar(f, 'esquecerPasta', p.chave)) toast('Usunięto z listy.');
+        if (!confirm(`Usunąć "${p.path.slice(1)}" z tej listy? Kanał Telegrama nie zostanie zmieniony: jeśli nadal istnieje i zawiera pliki, pozostaną one na kanale.`)) return;
+        if (await chamar(f, 'esquecerPasta', p.chave)) toast('Usunięto z listy..');
       };
       row.appendChild(f);
     }
@@ -381,7 +392,7 @@ function desenharConversas() {
   const f = $('filtroConv').value.trim().toLowerCase();
   lista.innerHTML = '';
   const mostrar = conversas.filter((c) => !f || c.title.toLowerCase().includes(f));
-  if (!mostrar.length) { lista.innerHTML = '<p class="vazio">Nie znaleziono żadnych rozmów.</p>'; return; }
+  if (!mostrar.length) { lista.innerHTML = '<p class="vazio">Nie znaleziono żadnych czatów.</p>'; return; }
   for (const c of mostrar) {
     const el = document.createElement('label');
     el.className = 'conv';
@@ -389,14 +400,14 @@ function desenharConversas() {
     el.querySelector('input').checked = c.on;
     el.querySelector('input').onchange = (e) => { c.on = e.target.checked; };
     el.querySelector('.t').textContent = c.title;
-    el.querySelector('.tag').textContent = [rotulo[c.kind], c.kind !== 'salvas' && c.criador ? 'z pozdrowieniami' : '', c.jaSincronizada ? 'zsynchronizowane' : ''].filter(Boolean).join(' · ');
+    el.querySelector('.tag').textContent = [rotulo[c.kind], c.kind !== 'salvas' && c.criador ? 'Twój' : '', c.jaSincronizada ? 'zsynchronizowano' : ''].filter(Boolean).join(' · ');
     lista.appendChild(el);
   }
 }
 async function carregarConversas() {
-  $('listaConv').innerHTML = '<p class="vazio">Ładowanie rozmów...</p>';
+  $('listaConv').innerHTML = '<p class="vazio">Wczytywanie Twoich czatów...</p>';
   const r = await chamar(null, 'conversas');
-  if (!r) { $('listaConv').innerHTML = '<p class="vazio">Nie udało się załadować czatów.</p>'; return; }
+  if (!r) { $('listaConv').innerHTML = '<p class="vazio">Nie udało się wczytać czatów.</p>'; return; }
   conversas = r;
   desenharConversas();
 }
@@ -404,7 +415,7 @@ const escolha = () => (conversas || []).map(({ key, title, kind, ref, on }) => (
 $('filtroConv').addEventListener('input', () => conversas && desenharConversas());
 $('btMarcarMeus').onclick = () => { if (!conversas) return; conversas.forEach((c) => { c.on = c.kind === 'salvas' || c.criador; }); desenharConversas(); };
 $('btDesmarcar').onclick = () => { if (!conversas) return; conversas.forEach((c) => { c.on = false; }); desenharConversas(); };
-$('btSalvarConv').onclick = async () => { if (conversas && await chamar($('btSalvarConv'), 'salvarSync', { conversas: escolha() })) toast('Wybór zapisany.'); };
+$('btSalvarConv').onclick = async () => { if (conversas && await chamar($('btSalvarConv'), 'salvarSync', { conversas: escolha() })) toast('Zapisano wybór.'); };
 $('optSyncAuto').onchange = () => chamar(null, 'salvarSync', { conversas: [], auto: $('optSyncAuto').checked });
 let agendaMexida = false;
 function atualizaAgenda() {
@@ -414,16 +425,16 @@ function atualizaAgenda() {
 for (const id of ['syncModo', 'syncIntervalo', 'syncHorario']) $(id).addEventListener('input', () => { agendaMexida = true; atualizaAgenda(); });
 $('btSalvarAgenda').onclick = async () => {
   const r = await chamar($('btSalvarAgenda'), 'salvarSync', { conversas: [], auto: $('optSyncAuto').checked, modo: $('syncModo').value, intervaloMin: Number($('syncIntervalo').value), horario: $('syncHorario').value });
-  if (r) { agendaMexida = false; toast($('syncModo').value === 'horario' ? `Harmonogram zapisany: codziennie o ${$('syncHorario').value}.` : 'Harmonogram zapisany.'); }
+  if (r) { agendaMexida = false; toast($('syncModo').value === 'horario' ? `Zapisano harmonogram: codziennie o ${$('syncHorario').value}.` : 'Zapisano harmonogram.'); }
 };
 $('btSincronizar').onclick = async () => {
   if (conversas && !(await chamar($('btSincronizar'), 'salvarSync', { conversas: escolha() }))) return;
-  if (conversas && !conversas.some((c) => c.on)) return toast('Wybierz co najmniej jeden czat.', true);
-  if (await chamar($('btSincronizar'), 'sincronizar')) toast('Trwa synchronizacja… pliki pojawiają się w folderze „Telegram” na dysku.');
+  if (conversas && !conversas.some((c) => c.on)) return toast('Wybierz przynajmniej jeden czat.', true);
+  if (await chamar($('btSincronizar'), 'sincronizar')) toast('Synchronizowanie... pliki pojawią się w folderze Telegrama na dysku.');
 };
 $('btBuscar').onclick = async () => {
   const r = await chamar($('btBuscar'), 'buscarMudancas');
-  if (r !== null) toast(r === true ? 'Zastosowano zmiany z innego komputera.' : 'Wszystko jest już takie samo.');
+  if (r !== null) toast(r === true ? 'Zastosowano zmiany z drugiego komputera.' : 'Wszystko jest już aktualne.');
 };
 
 api.aoMudarEstado(render);
@@ -436,12 +447,16 @@ function mostrarAtualizacao(r) {
   const caixa = $('avisoAtualizacao');
   if (!caixa || !r || !r.disponivel) return;
   caixa.dataset.versao = r.versao;
-  $('txtAtualizacao').textContent = `Version ${r.versao} is available — you have ${r.atual}.`;
+  $('txtAtualizacao').textContent = `Dostępna jest wersja ${r.versao} — obecnie masz ${r.atual}.`;
   caixa.classList.remove('oculto');
 }
-async function checarAtualizacao() {
-  mostrarAtualizacao(await chamar(null, 'verificarAtualizacao'));
+async function checarAtualizacao(forcar = false, botao = null) {
+  const r = await chamar(botao, 'verificarAtualizacao', forcar);
+  if (!r) return;
+  mostrarAtualizacao(r);
+  if (forcar && !r.disponivel) toast(`Masz najnowszą wersję (v${r.atual}).`);
 }
+$('btChecarAtualizacao').onclick = () => checarAtualizacao(true, $('btChecarAtualizacao'));
 $('btBaixarAtualizacao').onclick = () => chamar($('btBaixarAtualizacao'), 'abrirAtualizacao');
 $('btIgnorarAtualizacao').onclick = async () => {
   const caixa = $('avisoAtualizacao');
