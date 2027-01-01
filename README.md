@@ -46,8 +46,8 @@ jest **nieograniczona przestrzeń bez limitu rozmiaru pliku**.
 
  | Plik | Opis |
 |---|---|
-| [**Tele2Drive-Public-0.11.3-setup.exe**](../../releases/latest/download/Tele2Drive-Public-0.11.3-setup.exe) | Instalator tworzy skrót, umożliwia uruchamianie programu wraz z systemem Windows i instaluje WinFsp. |
-| [**Tele2Drive-Public-0.11.3-portable.exe**](../../releases/latest/download/Tele2Drive-Public-0.11.3-portable.exe) | Wersja przenośna, niewymagająca instalacji. Dane przechowuje w folderze `Tele2Drive-dados` obok pliku EXE. |
+| [**Tele2Drive-Public-0.11.3-setup.exe**](https://github.com/milimetr/Tele2Drive-PL/releases/latest/download/Tele2Drive-Public-0.11.3-setup.exe) | Instalator tworzy skrót, umożliwia uruchamianie programu wraz z systemem Windows i instaluje WinFsp. |
+| [**Tele2Drive-Public-0.11.3-portable.exe**](https://github.com/milimetr/Tele2Drive-PL/releases/latest/download/Tele2Drive-Public-0.11.3-portable.exe) | Wersja przenośna, niewymagająca instalacji. Dane przechowuje w folderze `Tele2Drive-dados` obok pliku EXE. |
 
 Obie wersje są dostarczane **bez klucza aplikacji Telegram**. Przy
 pierwszym uruchomieniu należy wkleić własne wartości `api_id` i
